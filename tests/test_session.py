@@ -1,5 +1,6 @@
 from types import SimpleNamespace as NS
 
+from agent.prompt import notes, system_message, user_message
 from agent.session import Session, split_turns
 from agent.store import Store
 
@@ -41,3 +42,13 @@ def test_compact_keeps_recent_turns_whole(tmp_path):
 
 def test_split_turns_starts_with_user():
     assert [len(item) for item in split_turns(turn(1) + turn(2))] == [4, 4]
+
+
+def test_notes_stay_out_of_instructions(tmp_path):
+    session = Session(Store(tmp_path / "a.db"))
+    first = session.prompt(system_message()) + [user_message("질문 1", notes("[지금의 사실]\n- 가"))]
+    session.add([user_message("질문 1"), {"role": "assistant", "content": "답 1"}])
+    second = session.prompt(system_message()) + [user_message("질문 2", notes("[지금의 사실]\n- 나", duties=["다"]))]
+    assert first[0] == second[0]  # 기억이 달라져도 지시문은 그대로라야 캐시에 남는다.
+    assert second[1]["content"] == "질문 1" and "- 나" in second[-1]["content"] and "- 다" in second[-1]["content"]
+    assert user_message("고마워", notes()) == {"role": "user", "content": "고마워"}

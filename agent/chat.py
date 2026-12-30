@@ -21,7 +21,7 @@ from agent.llm import LLM
 from agent.loop import Limits, Result, run_agent
 from agent.office import BLANK
 from agent.plans import make_plan
-from agent.prompt import system_message
+from agent.prompt import notes, system_message, user_message
 from agent.session import Session
 from agent.tasks import TaskArgs, Tasks
 from agent.tools import Request, Toolbox
@@ -243,8 +243,8 @@ def main() -> None:
         if reminded != str(today()):  # 하루에 한 번, 그날의 첫 대화에서 떠올린다.
             due = intents.due(str(today()))
             reminded = str(today())
-        system = system_message(context, preferences.lines(str(today())), due, duties=duties, work=goal.text() if goal else "", how=how)
-        messages = session.prompt(system) + [{"role": "user", "content": question}]
+        extra = notes(context, preferences.lines(str(today())), due, duties, goal.text() if goal else "", how)
+        messages = session.prompt(system_message()) + [user_message(question, extra)]
         before = len(messages) - 1
         if asks:  # 되돌리기 어려운 것을 모르면 시작하지 않고 묻는다.
             result = Result(answer="시작하기 전에 확인할게요.\n" + "\n".join(f"- {ask}" for ask in asks), stop="done")
@@ -272,7 +272,7 @@ def main() -> None:
             print(f"비서> {result.answer}")
         else:
             print(f"비서> 일을 끝내지 못하고 멈췄습니다. (이유: {result.stop})")
-        session.add(messages[before:])
+        session.add([user_message(question), *messages[before + 1:]])  # 참고는 이번에만 쓰고, 대화에는 사용자의 말만 남긴다.
         heard = memory.add([{"date": str(today()), "text": question}])  # 원래의 말은 언제나 남긴다.
         if desk.gate.worth(question):  # 기억할 것이 없는 말이 분명하면 LLM을 부르지 않는다.
             for change in facts.learn(llm, heard):
