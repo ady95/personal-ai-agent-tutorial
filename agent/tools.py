@@ -80,6 +80,10 @@ class Toolbox:
     def schemas(self) -> list[dict]:
         return [tool.schema() for tool in self.tools.values()]
 
+    def names(self) -> str:
+        """도구의 이름과 설명을 한 줄에 하나씩 적는다."""
+        return "\n".join(f"- {tool.name}: {tool.description}" for tool in self.tools.values())
+
     def run(self, name: str, arguments: str) -> str:
         """도구를 실행하고 결과를 글로 돌려준다. 실패와 거절도 기록한다."""
         status, output = self._run(name, arguments)

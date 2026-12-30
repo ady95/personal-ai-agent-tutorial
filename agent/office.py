@@ -34,7 +34,8 @@ class When(Args):
     weekday: Literal["월", "화", "수", "목", "금", "토", "일"] | None = Field(
         None, description="사용자가 요일을 직접 말했을 때만 그대로 넣는다."
     )
-    start: Clock = Field(description="시작 시각(HH:MM, 24시간). 사용자가 말하지 않았으면 먼저 물어본다.")
+    start: Clock = Field(description="시작 시각(HH:MM, 24시간). 사용자가 말하지 않았으면 먼저 물어본다."
+                              " 빈 시간에 알아서 잡아 달라고 했으면 일정을 보고 정한다.")
     end: Clock | None = Field(None, description="종료 시각(HH:MM). 말하지 않았으면 비운다.")
 
     @model_validator(mode="after")

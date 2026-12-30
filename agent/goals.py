@@ -32,6 +32,8 @@ class Goal(BaseModel):
     goal: str = Field(description="사용자가 얻고 싶은 결과 한 문장")
     done_when: list[str] = Field(max_length=5, description="완료 조건. 다섯 개까지")
     missing: list[Missing] = Field(description="빠진 정보. 중요한 순서로. 없으면 빈 목록")
+    blocked: list[str] = Field([], description="가진 도구 목록이 있을 때, 그 도구로는 할 수 없는 일. 글쓰기와 정리는 도구 없이도 할 수 있다. 없으면 빈 목록")
+    calls: int = Field(0, description="끝낼 때까지 도구를 몇 번 쓸지 어림한 수. 조회, 등록, 변경, 메시지를 대상마다 한 번씩 센다.")
 
     def asks(self) -> list[Missing]:
         return [m for m in self.missing if m.where == "사용자" and m.harm == "큼"][:MAX_QUESTIONS]
@@ -50,13 +52,16 @@ class Goal(BaseModel):
     def text(self) -> str:
         """일하는 동안 지시문에 넣을 글."""
         lines = [f"목표: {self.goal}", "완료 조건:", *(f"- {line}" for line in self.done_when)]
-        if questions := self.questions():
+        if self.blocked:
+            lines += ["도구가 없어 할 수 없는 일. 이것부터 밝히고, 한 것처럼 말하거나 알리지 않는다:", *(f"- {line}" for line in self.blocked)]
+        if (questions := self.questions()) and not self.blocked:
             lines += ["아직 모르는 것. 짐작해서 실행하지 말고, 할 수 있는 데까지 한 뒤 묻는다:", *(f"- {line}" for line in questions)]
         if assumed := self.assumptions():
             lines += ["묻지 않고 정한 것. 결과 끝에 짧게 알린다:", *(f"- {line}" for line in assumed)]
         return "\n".join(lines)
 
 
-def read_goal(llm: LLM, request: str, known: str) -> Goal:
-    content = f"[아는 것]\n{known or '없음'}\n\n[요청]\n{request}"
+def read_goal(llm: LLM, request: str, known: str, tools: str = "") -> Goal:
+    content = f"[가진 도구]\n{tools}\n\n" if tools else ""
+    content += f"[아는 것]\n{known or '없음'}\n\n[요청]\n{request}"
     return llm.parse([{"role": "system", "content": GUIDE}, {"role": "user", "content": content}], Goal)

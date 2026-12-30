@@ -10,14 +10,15 @@ from dotenv import load_dotenv
 from agent.clock import today, today_text
 from agent.context import ContextBuilder, read_request
 from agent.facts import Facts, as_line
-from agent.goals import read_goal
+from agent.goals import Goal, read_goal
 from agent.graph import Graph
 from agent.intents import Intents
 from agent.llm import LLM
-from agent.loop import Result, run_agent
+from agent.loop import Limits, Result, run_agent
 from agent.mcp_client import connect_all, load_tools
 from agent.memory import Memory, make_embed
 from agent.office import read_tools, write_tools
+from agent.plans import make_plan, run_plan
 from agent.preferences import Preferences
 from agent.rules import Rules
 from agent.session import Session
@@ -56,9 +57,27 @@ def system_message(
     return {"role": "system", "content": content}
 
 
+BIG = 15  # 도구를 이보다 많이 쓸 일은 계획을 세워 나눠 한다.
+
+
 def ask_user(request: Request) -> bool:
     print(f"  [확인] {request.tool} {request.arguments}\n         {request.reason}")
     return input("         실행할까요? (y/n) ").strip().lower() == "y"
+
+
+def do_plan(llm: LLM, request: str, goal: Goal, toolbox: Toolbox, known: str, prompt) -> Result:
+    """큰 일은 계획을 보여 주고 승인받은 뒤 단계마다 나눠서 한다."""
+    plan, found = make_plan(llm, request, goal, toolbox, known)
+    if plan.blocked or found:
+        return Result(answer="시작하지 않았습니다.\n" + "\n".join(f"- {line}" for line in plan.blocked + found), stop="done")
+    print("  [계획] " + plan.text().replace("\n", "\n         "))
+    if input("         이대로 할까요? (y/n) ").strip().lower() != "y":
+        return Result(answer="계획을 실행하지 않았습니다.", stop="done")
+    results = run_plan(llm, request, plan, toolbox, prompt)
+    lines = [f"{number}. {result.answer or '끝내지 못함: ' + result.stop}" for number, result in results.items()]
+    if left := [step.what for step in plan.steps if step.id not in results]:
+        lines += ["시작하지 못한 일:", *(f"- {what}" for what in left)]
+    return Result(answer="\n".join(lines), stop="done")
 
 
 def main() -> None:
@@ -133,9 +152,9 @@ def main() -> None:
             print(f"  [규칙] {line}")
         goal, asks = None, []
         if needs.work:  # 여러 단계가 필요한 일이면 목표와 완료 조건부터 정한다.
-            plans = store.upcoming(str(today()), str(today() + timedelta(days=14)))
-            goal = read_goal(llm, request, f"오늘은 {today_text()}이다.\n{context}\n\n[일정]\n{plans}")
-            asks = goal.questions() if not waiting else []  # 같은 일로 두 번 멈추지 않는다.
+            plans = store.upcoming(str(today()), str(today() + timedelta(days=30)))
+            goal = read_goal(llm, request, f"오늘은 {today_text()}이다.\n{context}\n\n[일정]\n{plans}", toolbox.names())
+            asks = goal.questions() if not (waiting or goal.blocked) else []  # 같은 일로 두 번 멈추지 않는다.
         if reminded != str(today()):  # 하루에 한 번, 그날의 첫 대화에서 떠올린다.
             due = intents.due(str(today()))
             reminded = str(today())
@@ -145,11 +164,16 @@ def main() -> None:
         if asks:  # 되돌리기 어려운 것을 모르면 시작하지 않고 묻는다.
             result = Result(answer="시작하기 전에 확인할게요.\n" + "\n".join(f"- {ask}" for ask in asks), stop="done")
             messages.append({"role": "assistant", "content": result.answer})
+        elif goal and goal.calls > BIG:
+            result = do_plan(llm, request, goal, toolbox, f"오늘은 {today_text()}이다.\n[일정]\n{plans}", lambda work: system_message(
+                context, preferences.lines(str(today())), duties=duties, work=work))
+            messages.append({"role": "assistant", "content": result.answer})
         else:
             if goal:
                 print("  [목표] " + goal.text().replace("\n", "\n         "))
             result = run_agent(
-                llm, messages, toolbox, on_call=lambda name, arguments: print(f"  [{name}] {arguments}")
+                llm, messages, toolbox, Limits(max_steps=20) if goal else None,
+                on_call=lambda name, arguments: print(f"  [{name}] {arguments}"),
             )
         waiting = request if asks else ""
         if result.stop == "done":
