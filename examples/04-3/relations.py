@@ -25,12 +25,12 @@ from budget import remember  # noqa: E402
 CACHE = ROOT / "people.db"  # 90일 기록에 사람과 일의 이야기 35개를 더한 기억
 
 
-def connect(llm: LLM) -> tuple[Memory, Facts, Graph]:
+def connect(llm: LLM, cache: Path = CACHE, more: list[dict] = ()) -> tuple[Memory, Facts, Graph]:
     embed = make_embed()
-    if not CACHE.exists():
-        draft = CACHE.with_suffix(".draft")
+    if not cache.exists():
+        draft = cache.with_suffix(".draft")
         draft.unlink(missing_ok=True)
-        store, people = Store(draft), load("people.jsonl")
+        store, people = Store(draft), load("people.jsonl") + list(more)
         remember(llm)[0].store.db.backup(store.db)
         memory, facts, graph = Memory(store, embed), Facts(store, embed), Graph(store)
         for start in range(0, len(people), 12):
@@ -39,8 +39,8 @@ def connect(llm: LLM) -> tuple[Memory, Facts, Graph]:
             for doubt in graph.learn(llm, 20):
                 print("확인할 짝:", doubt)
         store.db.close()
-        draft.rename(CACHE)
-    store = Store(CACHE)
+        draft.rename(cache)
+    store = Store(cache)
     return Memory(store, embed), Facts(store, embed), Graph(store)
 
 
@@ -99,7 +99,7 @@ if __name__ == "__main__":
     for (memory, facts, graph), budgets in ((small, (200, 400)), (enlarge(small[0]), (200, 400, 800))):
         links = memory.store.rows("SELECT id FROM links")
         print(f"\n== 지금의 사실 {len(facts.all())}개, 대상 {len(graph.entities())}개, 관계 {len(links)}개")
-        plain, linked = ContextBuilder(llm, memory, facts), ContextBuilder(llm, memory, facts, graph=graph)
+        plain, linked = ContextBuilder(memory, facts), ContextBuilder(memory, facts, graph=graph)
         for budget in budgets:
             for name, builder in (("문장 검색", plain), ("그래프", linked)):
                 made = {q: render(builder.choose(q, needs[q], budget)) for q in questions}

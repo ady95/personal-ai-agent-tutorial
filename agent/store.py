@@ -32,12 +32,13 @@ CREATE TABLE IF NOT EXISTS signals (
 );
 CREATE TABLE IF NOT EXISTS entities (id INTEGER PRIMARY KEY, name TEXT, kind TEXT, names TEXT);
 CREATE TABLE IF NOT EXISTS links (
-    id INTEGER PRIMARY KEY, fact INTEGER, src INTEGER, relation TEXT, dst INTEGER
+    id INTEGER PRIMARY KEY, fact INTEGER, src INTEGER, relation TEXT, dst INTEGER,
+    trait TEXT, value TEXT
 );
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
-COLUMNS = {"facts": ("start", "end", "linked")}
+COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value")}
 
 
 class Store:

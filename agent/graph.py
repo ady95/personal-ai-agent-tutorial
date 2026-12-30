@@ -17,11 +17,16 @@ GUIDE = """기억에 나온 대상을 찾고, 대상 사이의 관계를 적는�
 - 음식, 물건, 취미, 날짜는 대상이 아니다. 그런 내용은 other를 null로 두고 대상의 '속성'으로 적는다.
 - 이미 있는 대상이면 known에 그 번호를 적는다. 줄여 부르거나 직함으로 부른 이름도 같은 대상이다.
 - 이름만 비슷하고 같은 대상이라는 근거가 없으면 새 대상으로 두고 maybe에 비슷한 대상의 번호를 적는다.
-- 기억마다 관계를 하나 이상 적는다."""
+- 기억마다 관계를 하나 이상 적는다.
+- 못 먹거나 안 먹는 음식, 쉬는 요일, 만나거나 통화할 수 있는 시간대는 trait와 value에도 적는다."""
 
 Relation = Literal[
     "소속", "대표", "담당", "의뢰", "참여", "가족", "친구", "소개", "거래", "약속", "위치", "속성"
 ]
+
+
+# 규칙이 읽는 속성. 코드가 비교할 수 있게 값의 모양도 정해 둔다.
+Trait = Literal["피하는 음식", "쉬는 요일", "가능한 시간"]
 
 
 class Entity(BaseModel):
@@ -41,6 +46,10 @@ class Link(BaseModel):
     name: str = Field(description="관계의 주인. entities에 적은 이름 또는 '나'")
     relation: Relation
     other: str | None = Field(description="상대. entities에 적은 이름 또는 '나'. 속성이면 null")
+    trait: Trait | None = Field(None, description="피하는 음식, 쉬는 요일, 가능한 시간에 해당하는 속성일 때만 적는다.")
+    value: str | None = Field(
+        None, description="trait의 값. 음식 이름, 요일 한 글자(월~일), '오전'이나 '오후' 가운데 하나. 없으면 null"
+    )
 
 
 class Found(BaseModel):
@@ -104,6 +113,7 @@ class Graph:
                 other = ids[link.other] if link.other else None
                 self.store.insert("links", {
                     "fact": link.fact, "src": ids[link.name], "relation": link.relation, "dst": other,
+                    "trait": link.trait, "value": link.value,
                 })
         for fact in facts:
             self.store.update("facts", fact, {"linked": "1"})

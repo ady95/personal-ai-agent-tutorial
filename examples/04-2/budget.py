@@ -48,7 +48,7 @@ if __name__ == "__main__":
     load_dotenv()
     llm, tasks = LLM.from_env(), load("tasks_dev.jsonl" if args.dev else "tasks.jsonl")
     memory, facts = remember(llm)
-    builder = ContextBuilder(llm, memory, facts)
+    builder = ContextBuilder(memory, facts)
     print(f"지금의 사실 {len(facts.all())}개, 끝난 사실 {len(facts.all(True))}개, 업무 {len(tasks)}개")
 
     with ThreadPoolExecutor(8) as pool:

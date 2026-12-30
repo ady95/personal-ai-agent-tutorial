@@ -48,7 +48,7 @@ def run(llm: LLM, embed, future: bool) -> dict[date, str]:
 
     def answer(job: tuple[date, list[str]]) -> str:
         day, due = job
-        context = render(ContextBuilder(llm, memory, facts).choose(ASK, []))
+        context = render(ContextBuilder(memory, facts).choose(ASK, []))
         messages = [system_message(context, due=due, day=day), {"role": "user", "content": ASK}]
         return run_agent(llm, messages, read_tools(store)).answer
 

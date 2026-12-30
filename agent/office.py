@@ -2,6 +2,7 @@
 
 import datetime as dt
 import json
+from collections.abc import Callable
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
@@ -91,7 +92,9 @@ def read_tools(store: Store) -> list[Tool]:
     ]
 
 
-def write_tools(store: Store) -> list[Tool]:
+def write_tools(store: Store, forbid: Callable[[AddArgs], list[str]] = lambda args: []) -> list[Tool]:
+    """forbid는 등록하기 전에 지켜야 할 규칙을 확인하고, 어긋나는 이유를 돌려준다."""
+
     def outside(args: AddArgs) -> str | None:
         """자동으로 등록할 수 있는 범위를 벗어났는지 코드로 확인한다."""
         if busy := store.overlaps(*args.slot()):
@@ -99,7 +102,7 @@ def write_tools(store: Store) -> list[Tool]:
             return f"겹치는 일정이 있습니다: {names}"
         if not today() <= args.date <= today() + dt.timedelta(days=AUTO_DAYS):
             return f"오늘부터 {AUTO_DAYS}일 안의 일정이 아닙니다."
-        return None
+        return " / ".join(forbid(args)) or None
 
     def add_event(args: AddArgs) -> dict:
         day, start, end = args.slot()

@@ -53,7 +53,7 @@ if __name__ == "__main__":
     print(f"필요한 것 적기: 중앙값 {sorted(seconds for _, seconds in found)[len(found) // 2]:.1f}초")
     total = sum(len(item["expect"]) for item in tasks)
     for crowd in (False, True):
-        builder = ContextBuilder(llm, *copy(memory, crowd))
+        builder = ContextBuilder(*copy(memory, crowd))
         print(f"사실 {len(builder.facts.all()) + len(builder.facts.all(True))}개")
         for name, use in (("요청으로 검색", False), ("필요한 것부터", True)):
             line = []

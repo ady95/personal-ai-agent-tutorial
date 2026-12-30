@@ -1,6 +1,8 @@
 """Context Builder: 지금 일에 필요한 기억만 골라, 정해진 토큰 안에서 지시문에 담는다."""
 
+import datetime as dt
 from dataclasses import dataclass, replace
+from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,7 +18,8 @@ TOKENS_PER_CHAR = 0.7  # 한국어 기록에서 잰 값. 모델이 바뀌면 다
 GUIDE = """개인비서가 사용자의 요청을 처리하기 전에 기억에서 찾아볼 것을 적는다.
 - 요청에 적힌 말뿐 아니라, 결과를 바꿀 수 있는 사용자의 사정까지 생각한다.
 - 하나에 한 가지씩, 기억을 검색할 짧은 문장으로 적는다. 예: 내가 사는 동네
-- 인사나 잡담처럼 찾아볼 것이 없으면 비운다."""
+- 인사나 잡담처럼 찾아볼 것이 없으면 비운다.
+요청이 어떤 일인지도 적는다. 요청에 없는 사람과 날짜는 지어내지 않는다."""
 
 # 지시문에 놓는 순서. 믿을 만한 것을 앞에 둔다.
 SECTIONS = {
@@ -32,6 +35,12 @@ class Needs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     needs: list[str] = Field(max_length=6, description="찾아볼 것. 중요한 순서로 여섯 개까지")
+    food: bool = Field(False, description="먹거나 마실 것을 고르거나 준비하는 일이면 true")
+    meets: bool = Field(False, description="만나거나 통화하거나 찾아가는 일이면 true")
+    people: list[str] = Field([], description="함께하거나 만나는 사람. 가족을 묶어 부르면 '나의 가족', '민수의 가족'처럼 적는다.")
+    places: list[str] = Field([], description="가기로 한 가게나 회사 이름")
+    date: dt.date | None = Field(None, description="그 일을 하는 날짜. 말하지 않았으면 null")
+    half: Literal["오전", "오후"] | None = Field(None, description="그 일을 하는 시간대. 말하지 않았으면 null")
 
 
 @dataclass(frozen=True)
@@ -47,9 +56,13 @@ def count_tokens(text: str) -> int:
     return round(len(text) * TOKENS_PER_CHAR)
 
 
+def read_request(llm: LLM, request: str, today: str = "") -> Needs:
+    guide = f"{GUIDE}\n오늘은 {today}이다." if today else GUIDE
+    return llm.parse([{"role": "system", "content": guide}, {"role": "user", "content": request}], Needs)
+
+
 def find_needs(llm: LLM, request: str) -> list[str]:
-    messages = [{"role": "system", "content": GUIDE}, {"role": "user", "content": request}]
-    return llm.parse(messages, Needs).needs
+    return read_request(llm, request).needs
 
 
 def rank(section: str, rows: list[dict], queries: np.ndarray, text) -> list[Item]:
@@ -99,9 +112,9 @@ def render(items: list[Item]) -> str:
 
 class ContextBuilder:
     def __init__(
-        self, llm: LLM, memory: Memory, facts: Facts, budget: int = BUDGET, graph: Graph | None = None
+        self, memory: Memory, facts: Facts, budget: int = BUDGET, graph: Graph | None = None
     ):
-        self.llm, self.memory, self.facts, self.budget, self.graph = llm, memory, facts, budget, graph
+        self.memory, self.facts, self.budget, self.graph = memory, facts, budget, graph
 
     def choose(self, request: str, needs: list[str], budget: int | None = None) -> list[Item]:
         queries = self.memory.embed([request, *needs])
@@ -119,9 +132,9 @@ class ContextBuilder:
         items += rank("said", said, queries, lambda row: f"{row['date']} {row['text']}")
         return pack(items, budget or self.budget)
 
-    def build(self, request: str, today: str) -> str:
+    def build(self, request: str, needs: list[str], today: str) -> str:
         """요청에 필요한 기억을 골라 지시문에 붙일 글로 만든다."""
-        chosen = self.choose(request, find_needs(self.llm, request))
+        chosen = self.choose(request, needs)
         for item in chosen:
             if item.section != "said":  # 오래 쓰지 않은 사건은 잊으므로 쓴 날짜를 남긴다.
                 self.facts.store.update("facts", item.row["id"], {"used": today})

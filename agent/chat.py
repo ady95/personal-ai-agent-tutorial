@@ -8,7 +8,7 @@ from datetime import date
 from dotenv import load_dotenv
 
 from agent.clock import today, today_text
-from agent.context import ContextBuilder
+from agent.context import ContextBuilder, read_request
 from agent.facts import Facts, as_line
 from agent.graph import Graph
 from agent.intents import Intents
@@ -18,6 +18,7 @@ from agent.mcp_client import connect_all, load_tools
 from agent.memory import Memory, make_embed
 from agent.office import read_tools, write_tools
 from agent.preferences import Preferences
+from agent.rules import Rules
 from agent.session import Session
 from agent.store import Store
 from agent.tools import Request, Toolbox
@@ -34,7 +35,8 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 
 
 def system_message(
-    context: str = "", likes: list[str] = (), due: list[str] = (), day: date | None = None
+    context: str = "", likes: list[str] = (), due: list[str] = (), day: date | None = None,
+    duties: list[str] = (),
 ) -> dict:
     """늘 같은 지시를 앞에, 질문마다 달라지는 내용을 뒤에 둔다."""
     content = SYSTEM_PROMPT.format(today=today_text(day))
@@ -45,6 +47,9 @@ def system_message(
     if due:
         content += "\n\n[지금 떠올릴 일. 사용자가 묻지 않아도 답 끝에 짧게 알려 준다]\n"
         content += "\n".join(f"- {line}" for line in due)
+    if duties:
+        content += "\n\n[반드시 지킬 것. 요청과 어긋나면 그대로 하지 말고 이유를 먼저 알린다. 여기 없는 사정은 위의 기억에서도 확인한다]\n"
+        content += "\n".join(f"- {line}" for line in duties)
     return {"role": "system", "content": content}
 
 
@@ -57,13 +62,14 @@ def main() -> None:
     load_dotenv()
     llm = LLM.from_env()
     store = Store()
+    graph = Graph(store)
+    rules = Rules(graph)
     servers = connect_all()
-    tools = read_tools(store) + write_tools(store) + load_tools(servers)
+    tools = read_tools(store) + write_tools(store, rules.forbid) + load_tools(servers)
     toolbox = Toolbox(tools, ask_user, store.record)
     session, embed = Session(store), make_embed()
     memory, facts = Memory(store, embed), Facts(store, embed)
-    graph = Graph(store)
-    builder, context = ContextBuilder(llm, memory, facts, graph=graph), ""
+    builder, context = ContextBuilder(memory, facts, graph=graph), ""
     intents, reminded = Intents(store), ""
     preferences = Preferences(store)
     facts.forget(str(today()))
@@ -117,11 +123,14 @@ def main() -> None:
                 facts.erase(int(number))
             print("잊었습니다." if number.isdigit() else "기억의 번호를 적어 주세요.")
             continue
-        context, due = builder.build(question, str(today())), []
+        needs, due = read_request(llm, question, today_text()), []
+        context, duties = builder.build(question, needs.needs, str(today())), rules.check(needs)
+        for line in duties:  # LLM이 빠뜨려도 사용자는 볼 수 있다.
+            print(f"  [규칙] {line}")
         if reminded != str(today()):  # 하루에 한 번, 그날의 첫 대화에서 떠올린다.
             due = intents.due(str(today()))
             reminded = str(today())
-        system = system_message(context, preferences.lines(str(today())), due)
+        system = system_message(context, preferences.lines(str(today())), due, duties=duties)
         messages = session.prompt(system) + [{"role": "user", "content": question}]
         before = len(messages) - 1
         result = run_agent(

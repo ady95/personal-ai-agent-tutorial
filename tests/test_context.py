@@ -1,8 +1,6 @@
-from types import SimpleNamespace as NS
-
 import numpy as np
 
-from agent.context import ContextBuilder, Item, Needs, count_tokens, pack, render
+from agent.context import ContextBuilder, Item, count_tokens, pack, render
 from agent.facts import Facts
 from agent.memory import Memory
 from agent.store import Store
@@ -48,9 +46,8 @@ def test_builder_finds_what_the_request_does_not_say():
             "who": "나", "kind": "사실", "text": text, "date": "2027-01-01", "used": "2027-01-01",
             "source": 0, "start": "2027-01-01", "vector": embed([text])[0].tobytes(),
         })
-    llm = NS(parse=lambda messages, schema: Needs(needs=["땅콩을 먹어도 되는지"]))
-    builder = ContextBuilder(llm, memory, facts, budget=40)
-    context = builder.build("동네 식당 찾아줘", "2027-01-04")
+    builder = ContextBuilder(memory, facts, budget=40)
+    context = builder.build("동네 식당 찾아줘", ["땅콩을 먹어도 되는지"], "2027-01-04")
     assert "땅콩" in context and "분당" in context and "회의" not in context
     used = {row["text"]: row["used"] for row in store.rows("SELECT text, used FROM facts")}
     assert used["땅콩 알레르기"] == "2027-01-04" and used["회의는 오후"] == "2027-01-01"
