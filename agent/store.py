@@ -1,4 +1,4 @@
-"""개인비서의 저장소: 일정, 보낸 메시지, 실행 기록을 SQLite에 저장한다."""
+"""개인비서의 저장소: 일정, 메시지, 대화, 실행 기록을 SQLite에 저장한다."""
 
 import json
 import sqlite3
@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, person TEXT, text TEXT);
 CREATE TABLE IF NOT EXISTS actions (
     id INTEGER PRIMARY KEY, at TEXT, tool TEXT, arguments TEXT, status TEXT, output TEXT
+);
+CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY, summary TEXT);
+CREATE TABLE IF NOT EXISTS turns (
+    id INTEGER PRIMARY KEY, session INTEGER, content TEXT, summarized INTEGER DEFAULT 0
 );
 """
 
@@ -49,6 +53,16 @@ class Store:
             "SELECT * FROM events WHERE date = ? AND start < ? AND end > ? AND id != ?",
             date, end, start, skip,
         )
+
+    def finish_summary(self, session: int, summary: str, count: int) -> None:
+        """새 요약을 저장하고, 요약한 메시지에 표시한다. 둘 중 하나만 저장되는 일은 없다."""
+        with self.db:
+            self.db.execute("UPDATE sessions SET summary = ? WHERE id = ?", (summary, session))
+            self.db.execute(
+                "UPDATE turns SET summarized = 1 WHERE id IN (SELECT id FROM turns"
+                " WHERE session = ? AND summarized = 0 ORDER BY id LIMIT ?)",
+                (session, count),
+            )
 
     def record(self, tool: str, arguments: str, status: str, output: str) -> None:
         at = datetime.now().isoformat(timespec="seconds")
