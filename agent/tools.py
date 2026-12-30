@@ -54,6 +54,7 @@ class Tool:
     level: Level = Level.CONFIRM  # 권한을 정하지 않은 도구는 항상 확인을 받는다.
     limit: Callable[..., str | None] | None = None  # 범위를 벗어난 이유. LIMITED에서만 쓴다.
     parameters: dict | None = None  # 외부 도구가 알려 준 입력 형식
+    outside: bool = False  # 결과에 남이 쓴 글이 섞일 수 있으면 True
 
     def schema(self) -> dict:
         """LLM에 보낼 도구 설명을 만든다."""
@@ -112,12 +113,13 @@ class Toolbox:
         self,
         tools: list[Tool],
         approve: Callable[[Request], bool] = lambda request: False,
-        record: Callable[[str, str, str, str], None] = lambda name, arguments, status, output: None,
+        record: Callable[..., None] = lambda *values: None,
         denied: str = "실행하지 않았습니다. 사용자가 승인하지 않았습니다.",
         judge: Callable[[Tool, Args, str], Verdict] = by_level,
         who: str = "사용자",
         hold: Callable[[Request, str], None] = lambda request, who: None,
         tell: Callable[[Request], None] = lambda request: None,
+        taint: Callable[[], None] = lambda: None,
     ):
         self.tools = {tool.name: tool for tool in tools}
         self.approve = approve
@@ -125,11 +127,12 @@ class Toolbox:
         self.denied = denied  # 승인받지 못했을 때 LLM에게 하는 말
         self.judge, self.who = judge, who  # 결정하는 함수와, 이 일을 처음 꺼낸 쪽
         self.hold, self.tell = hold, tell  # 보류한 일을 맡아 두는 함수와, 실행한 것을 알리는 함수
+        self.taint = taint  # 밖에서 온 글을 읽었다고 적어 두는 함수
 
     def copy(self, **changes) -> "Toolbox":
         """일부만 바꾼 도구 상자를 만든다. 정책이 빠지는 일이 없게 나머지는 그대로 물려준다."""
         now = {"tools": list(self.tools.values()), "approve": self.approve, "record": self.record, "denied": self.denied,
-               "judge": self.judge, "who": self.who, "hold": self.hold, "tell": self.tell}
+               "judge": self.judge, "who": self.who, "hold": self.hold, "tell": self.tell, "taint": self.taint}
         return Toolbox(**now | changes)
 
     def schemas(self) -> list[dict]:
@@ -141,14 +144,15 @@ class Toolbox:
 
     def run(self, name: str, arguments: str) -> str:
         """도구를 실행하고 결과를 글로 돌려준다. 실패와 거절도 기록한다."""
-        status, output = self._run(name, arguments)
-        self.record(name, arguments, status, output)
+        who = self.who
+        status, output, why = self._run(name, arguments)
+        self.record(name, arguments, status, output, who, why)
         return output
 
-    def _run(self, name: str, arguments: str) -> tuple[str, str]:
+    def _run(self, name: str, arguments: str) -> tuple[str, str, str]:
         tool = self.tools.get(name)
         if not tool:
-            return "invalid", f"오류: {name} 도구는 없습니다."
+            return "invalid", f"오류: {name} 도구는 없습니다.", ""
         try:
             # 1. 검사
             args = tool.args.model_validate_json(arguments)
@@ -159,15 +163,18 @@ class Toolbox:
                 if verdict.decision == Decision.DEFER:
                     self.hold(request, self.who)
                 status, reply = REPLIES[verdict.decision]
-                return status, f"{reply} ({verdict.why})"
+                return status, f"{reply} ({verdict.why})", verdict.why
             if verdict.decision == Decision.APPROVE and not self.approve(request):
-                return "denied", f"{self.denied} ({verdict.why})"
+                return "denied", f"{self.denied} ({verdict.why})", verdict.why
             # 3. 실행
             output = json.dumps(tool.run(args), ensure_ascii=False)
             if verdict.decision == Decision.NOTIFY:
                 self.tell(request)
-            return "done", output
+            if tool.outside and self.who != "밖":  # 이제부터 하는 일은 그 글에 속아서 하는 것일 수 있다.
+                self.who = "밖"
+                self.taint()
+            return "done", output, f"{verdict.decision}: {verdict.why}".rstrip(": ")
         except ValidationError as error:
-            return "invalid", f"오류: 입력값이 잘못되었습니다. {explain(error)}"
+            return "invalid", f"오류: 입력값이 잘못되었습니다. {explain(error)}", ""
         except Exception as error:
-            return "failed", f"오류: {type(error).__name__}: {error}"
+            return "failed", f"오류: {type(error).__name__}: {error}", ""

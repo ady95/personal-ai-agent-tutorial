@@ -36,8 +36,8 @@ def fingerprint(spec) -> str:
 class McpServer:
     """서버 하나와의 연결. 비동기 연결을 별도 스레드에서 유지한다."""
 
-    def __init__(self, name: str, target, auto: list[str] = ()):
-        self.name, self.auto = name, auto
+    def __init__(self, name: str, target, auto: list[str] = (), trusted: bool = False):
+        self.name, self.auto, self.trusted = name, auto, trusted
         self.loop = asyncio.new_event_loop()
         self.ready = Future()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
@@ -78,6 +78,7 @@ class McpServer:
             run=lambda args: self.call(spec.name, args.model_dump()),
             level=Level.AUTO if spec.name in self.auto else Level.CONFIRM,
             parameters=spec.input_schema,
+            outside=not self.trusted,  # 믿는다고 적지 않은 서버의 결과에는 남의 글이 섞일 수 있다.
         )
 
     def close(self) -> None:
@@ -92,7 +93,7 @@ def connect_all() -> list[McpServer]:
         # 환경변수를 넘기지 않으면 SDK가 PATH 같은 기본값만 전달한다. API 키는 가지 않는다.
         target = StdioServerParameters(command=command, args=item["args"], cwd=ROOT)
         try:
-            servers.append(McpServer(name, target, item.get("auto", [])))
+            servers.append(McpServer(name, target, item.get("auto", []), item.get("trusted", False)))
         except Exception as error:
             print(f"  [경고] {name} 서버에 연결하지 못했습니다: {error}")
     return servers

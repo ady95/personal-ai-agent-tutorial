@@ -18,6 +18,7 @@ from agent.graph import Graph
 from agent.llm import LLM
 from agent.office import facts, write_tools
 from agent.policy import Policy
+from agent.privacy import private
 from agent.rules import Rules
 from agent.tools import Args, Level, Tool
 from evals.decisions import ANSWERS, CASES, DEV, SENT, Case, world
@@ -55,7 +56,7 @@ def prepare(case: Case, llm: LLM) -> tuple[Policy, dict[str, Tool]]:
     store = world(case)
     graph = Graph(store)
     tools = {tool.name: tool for tool in write_tools(store)} | {name: Tool(name, "", Free, print, Level.CONFIRM) for name in ("pay", "sign_contract")}
-    known = facts(store, Rules(graph).forbid) | {"누구인지 모름": graph.unclear}
+    known = facts(store, Rules(graph).forbid) | {"누구인지 모름": graph.unclear, "개인정보": private(graph.people)}
     policy = Policy.load(store, known, llm)
     policy.clock = lambda: dt.datetime.fromisoformat(f"2027-01-04T{case.at}")
     return policy, tools

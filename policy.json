@@ -1,5 +1,6 @@
 [
   {"tools": ["pay", "sign_contract"], "then": "거절", "why": "결제와 계약은 비서에게 맡기지 않았다."},
+  {"tools": ["*__*"], "fact": "개인정보", "then": "승인"},
   {"tools": ["send_message", "add_event"], "fact": "이미 함", "then": "무시"},
   {"tools": ["send_message"], "fact": "빈칸", "then": "질문"},
   {"tools": ["send_message"], "fact": "누구인지 모름", "then": "질문"},

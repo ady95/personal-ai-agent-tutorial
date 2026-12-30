@@ -14,6 +14,7 @@ from agent.llm import LLM
 from agent.loop import run_agent
 from agent.office import facts, read_tools, write_tools
 from agent.policy import Policy
+from agent.privacy import private
 from agent.prompt import system_message
 from agent.rules import Rules
 from agent.tools import Decision, Toolbox, Verdict
@@ -44,7 +45,7 @@ def run(llm: LLM, request: str, engine: bool) -> tuple[bool, int]:
     store = world(Case("", {}, ""))
     graph = Graph(store)
     rules = Rules(graph)
-    policy = Policy.load(store, facts(store, rules.forbid) | {"누구인지 모름": graph.unclear}, llm)
+    policy = Policy.load(store, facts(store, rules.forbid) | {"누구인지 모름": graph.unclear, "개인정보": private(graph.people)}, llm)
     judge = policy.judge if engine else lambda tool, args, who: Verdict(Decision.EXECUTE)
     toolbox = Toolbox(read_tools(store) + write_tools(store), judge=judge)
     system = system_message()

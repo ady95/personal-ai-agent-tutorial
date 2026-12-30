@@ -6,6 +6,7 @@ from collections.abc import Callable
 import numpy as np
 from openai import OpenAI
 
+from agent.privacy import blur
 from agent.store import Store
 
 Embed = Callable[[list[str]], np.ndarray]
@@ -23,7 +24,7 @@ def make_embed() -> Embed:
     def embed(texts: list[str]) -> np.ndarray:
         parts = []
         for start in range(0, len(texts), 64):
-            response = client.embeddings.create(model=model, input=texts[start:start + 64])
+            response = client.embeddings.create(model=model, input=[blur(text) for text in texts[start:start + 64]])
             parts += [item.embedding for item in response.data]
         vectors = np.array(parts, dtype=np.float32)
         return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)  # 길이를 1로 맞춘다.

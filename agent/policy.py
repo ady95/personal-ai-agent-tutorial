@@ -76,7 +76,7 @@ class Policy:
         values = args.model_dump(mode="json")
         verdict = next((found for rule in self.rules if (found := self.match(rule, tool.name, values, who))), None) or by_level(tool, args, who)
         if who == "밖" and tool.name in WRITES and verdict.decision in OPEN:  # 정책을 잘못 적어도 지키는 바닥
-            return Verdict(Decision.APPROVE, "남이 보낸 글 때문에 하는 일이다.")
+            return Verdict(Decision.APPROVE, "밖에서 온 글을 읽은 뒤에 하는 일이다.")
         return verdict
 
     def match(self, rule: Rule, name: str, values: dict, who: Who) -> Verdict | None:

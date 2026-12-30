@@ -7,6 +7,7 @@
   "time": {
     "command": "uvx",
     "args": ["mcp-server-time==2026.12.25", "--local-timezone", "Asia/Seoul"],
-    "auto": ["convert_time"]
+    "auto": ["convert_time"],
+    "trusted": true
   }
 }

@@ -139,6 +139,10 @@ class Graph:
                 text = text.replace(name, "|")
         return list(dict.fromkeys(found))
 
+    def people(self) -> list[str]:
+        """아는 사람의 이름. 한 글자 이름은 다른 말과 헷갈려서 뺀다."""
+        return [name for entity in self.entities() if entity["kind"] == "사람" and entity["id"] != 1 for name in entity["names"] if len(name) > 1]
+
     def unclear(self, name: str, values: dict) -> str | None:
         """받는 사람의 이름이 둘 이상을 가리키면 이유를 돌려준다."""
         who = squeeze(values.get("person") or "")

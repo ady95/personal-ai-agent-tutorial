@@ -4,6 +4,7 @@ import json
 
 from agent.approvals import Grants, card, deadline, revise, snapshot
 from agent.clock import now
+from agent.guard import stopped
 from agent.llm import LLM
 from agent.store import Store
 from agent.tools import Decision, Request, Tool, Toolbox, Verdict
@@ -58,6 +59,8 @@ class Inbox:
 
     def answer(self, ask: dict, yes: bool, tools: list[Tool], note: str = "", scope: str = "") -> str:
         """승인하면 보여 준 입력값 그대로 실행한다. 늦었거나 그사이 상황이 바뀌었으면 실행하지 않는다."""
+        if yes and stopped(self.store):
+            return "긴급 중지 중이라 실행하지 않았습니다."
         if yes and now().isoformat() > ask["expires"]:
             self.expire()
             return "기한이 지나 실행하지 않았습니다. 필요하면 다시 부탁해 주세요."
@@ -139,8 +142,11 @@ class Inbox:
 def background(toolbox: Toolbox, inbox: Inbox, task: int, why: str = "", who: str = "비서") -> Toolbox:
     """사용자가 곁에 없을 때 쓰는 도구 상자. 확인이 필요하면 묻는 대신 알림함에 남긴다."""
 
+    if inbox.store.rows("SELECT id FROM tasks WHERE id = ? AND outside IS NOT NULL", task):
+        who = "밖"  # 껐다 켜도, 밖의 글을 읽은 작업이라는 것을 잊지 않는다.
+
     def approve(request: Request) -> bool:
         inbox.ask(task, Request(request.tool, request.arguments, why or request.reason, request.once), who)
         return False
 
-    return toolbox.copy(judge=Grants(inbox.store, now).allow(toolbox.judge, task) if task else toolbox.judge, approve=approve, denied=WAITING, who=who, hold=lambda request, who: inbox.hold(request, who, task))
+    return toolbox.copy(judge=Grants(inbox.store, now).allow(toolbox.judge, task) if task else toolbox.judge, approve=approve, denied=WAITING, who=who, taint=lambda: inbox.store.update("tasks", task, {"outside": "1"}), hold=lambda request, who: inbox.hold(request, who, task))

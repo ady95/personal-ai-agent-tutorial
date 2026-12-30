@@ -6,6 +6,8 @@ from collections.abc import Iterator
 from openai import BadRequestError, OpenAI
 from pydantic import BaseModel, ValidationError
 
+from agent.privacy import Mask
+
 Message = dict
 
 
@@ -27,6 +29,7 @@ class LLM:
         self.client = client
         self.model = model
         self.schema_supported = True
+        self.mask = Mask()
 
     @classmethod
     def from_env(cls) -> "LLM":
@@ -42,9 +45,15 @@ class LLM:
         return cls(client, model)
 
     def _create(self, messages: list[Message], **options):
-        return self.client.chat.completions.create(
-            model=self.model, messages=messages, **options
+        """모든 요청이 지나는 곳. 전화번호 같은 값은 가려서 보내고, 답을 받으면 되돌린다."""
+        response = self.client.chat.completions.create(
+            model=self.model, messages=self.mask.hide_messages(messages), **options
         )
+        for choice in getattr(response, "choices", None) or []:
+            choice.message.content = self.mask.show(choice.message.content or "") or None
+            for call in choice.message.tool_calls or []:
+                call.function.arguments = self.mask.show(call.function.arguments)
+        return response
 
     def complete(self, messages: list[Message], **options) -> str:
         """답 전체를 한 번에 받는다."""
@@ -55,9 +64,14 @@ class LLM:
 
     def stream(self, messages: list[Message], **options) -> Iterator[str]:
         """답을 생성되는 대로 조각으로 받는다."""
+        held = ""  # 자리표가 두 조각으로 나뉘어 올 수 있어, 닫히지 않은 대괄호는 잠깐 붙들어 둔다.
         for chunk in self._create(messages, stream=True, **options):
-            if chunk.choices and chunk.choices[0].delta.content:
-                yield chunk.choices[0].delta.content
+            held += (chunk.choices[0].delta.content or "") if chunk.choices else ""
+            if held and ("[" not in held[held.rfind("]") + 1:] or len(held) > 200):
+                yield self.mask.show(held)
+                held = ""
+        if held:
+            yield self.mask.show(held)
 
     def decide(self, messages: list[Message], tools: list[dict] | None = None):
         """답하거나 도구를 고르게 한다. 응답 메시지와 사용한 토큰 수를 돌려준다."""

@@ -13,6 +13,7 @@ from agent.clock import now, today, today_text
 from agent.context import read_request
 from agent.desk import Desk
 from agent.facts import as_line
+from agent.guard import resume, stop, verify
 from agent.goals import Goal, read_goal
 from agent.intents import Intents
 from agent.llm import LLM
@@ -77,10 +78,13 @@ def main() -> None:
     llm, store, graph, rules, tasks, toolbox = desk.llm, desk.store, desk.graph, desk.rules, desk.tasks, desk.toolbox
     memory, facts, builder, preferences = desk.memory, desk.facts, desk.builder, desk.preferences
     session, intents = Session(store), Intents(store)
+    # 밖에서 온 글이 대화에 남아 있는 동안은, 껐다 켜도 그 뒤의 일을 조심한다.
+    toolbox.taint = lambda: store.update("sessions", session.id, {"outside": "1"})
+    toolbox.who = "밖" if store.rows("SELECT id FROM sessions WHERE id = ? AND outside IS NOT NULL", session.id) else "사용자"
     context, reminded, waiting = "", "", ""  # waiting: 답을 기다리는 요청
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 장기 목표 /goals, 확인할 일 /inbox, 예약 /schedule, 권한 /policy, 말하지 않은 것 /unsaid, 끝내기 /quit")
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 장기 목표 /goals, 확인할 일 /inbox, 예약 /schedule, 권한 /policy, 감사 기록 /audit, 긴급 중지 /stop, 말하지 않은 것 /unsaid, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
 
@@ -115,6 +119,7 @@ def main() -> None:
             continue
         if question == "/new":
             session = Session(store, new=True)
+            toolbox.who = "사용자"  # 밖의 글이 대화에서 사라졌다.
             print("새 대화를 시작합니다.")
             continue
         if question == "/memory":
@@ -153,6 +158,15 @@ def main() -> None:
             continue
         if question == "/goals":
             print("\n".join(desk.aims.lines()) or "장기 목표가 없습니다.")
+            continue
+        if question in ("/stop", "/resume"):
+            print((stop if question == "/stop" else resume)(store))
+            continue
+        if question == "/audit":
+            broken = verify(store)
+            print(f"{broken}번 기록부터 고쳐졌거나 지워졌습니다." if broken else "기록이 온전합니다.")
+            for row in store.rows("SELECT * FROM actions ORDER BY id DESC LIMIT 5")[::-1]:
+                print(f"{row['id']}. {row['at']} [{row['status']}] {row['tool']} (꺼낸 쪽: {row['who']}, {row['why'] or '이유 없음'})")
             continue
         if question == "/policy":
             print("\n".join(f"{number}. {rule.text()}" for number, rule in enumerate(desk.policy.rules, 1)))

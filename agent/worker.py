@@ -15,6 +15,7 @@ from agent.clock import now, today
 from agent.desk import Desk
 from agent.discover import EVERY as LOOK_EVERY
 from agent.discover import look_ahead
+from agent.guard import stopped
 from agent.heartbeat import EVERY, beat
 from agent.inbox import background
 from agent.messenger import Replies, listen
@@ -39,7 +40,7 @@ def ask_away(desk: Desk, moment: dt.datetime) -> None:
 
 def take(desk: Desk, leases: Leases) -> dict | None:
     """계획이 있는 대기 작업을 하나 맡는다. 다른 작업자가 먼저 맡았으면 다음 것을 본다."""
-    for task in desk.store.rows("SELECT id FROM tasks WHERE status = '대기' AND plan IS NOT NULL ORDER BY id"):
+    for task in [] if stopped(desk.store) else desk.store.rows("SELECT id FROM tasks WHERE status = '대기' AND plan IS NOT NULL ORDER BY id"):
         if desk.store.claim("tasks", task["id"], "대기", "진행"):
             leases.take(f"tasks:{task['id']}")
             return desk.tasks.get(task["id"])
@@ -51,9 +52,11 @@ def work(desk: Desk, task: dict) -> None:
     toolbox = background(desk.toolbox, desk.inbox, number)
     result = carry_out(
         desk.llm, desk.tasks, number, toolbox, desk.prompt_for(task["request"]),
-        pause=lambda: bool(desk.inbox.asks(number)) or desk.tasks.get(number)["status"] == "취소",
+        pause=lambda: bool(desk.inbox.asks(number)) or desk.tasks.get(number)["status"] == "취소" or stopped(desk.store),
     )
-    if result.stop == "waiting":
+    if stopped(desk.store):
+        desk.inbox.notify(f"긴급 중지로 '{task['title']}' 일을 멈췄습니다. 이어서 하기: /continue {number}")
+    elif result.stop == "waiting":
         desk.inbox.notify(f"'{task['title']}' 일을 하다가 확인이 필요해 기다리고 있습니다. /inbox 에서도 답할 수 있습니다.")
     else:
         lines = [result.answer, *desk.inbox.answered(number)]

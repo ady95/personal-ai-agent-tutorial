@@ -22,7 +22,7 @@ def fixed_today(monkeypatch):
 def make(who="사용자", at="10:00", yes=True, approve=False):
     store = Store(":memory:")
     llm = NS(parse=lambda messages, schema: schema(yes=yes))
-    policy = Policy.load(store, facts(store) | {"누구인지 모름": lambda name, values: None}, llm)
+    policy = Policy.load(store, facts(store) | {"누구인지 모름": lambda name, values: None, "개인정보": lambda name, values: None}, llm)
     policy.clock = lambda: dt.datetime.fromisoformat(f"2027-01-04T{at}")
     inbox = Inbox(store)
     return store, policy, inbox, Toolbox(write_tools(store), lambda request: approve, store.record, judge=policy.judge, who=who, hold=inbox.hold, tell=inbox.tell)

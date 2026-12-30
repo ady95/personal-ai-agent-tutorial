@@ -1,5 +1,6 @@
 """개인비서의 저장소: 일정, 메시지, 대화, 실행 기록을 SQLite에 저장한다."""
 
+import hashlib
 import json
 import sqlite3
 import threading
@@ -14,9 +15,11 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, person TEXT, text TEXT);
 CREATE TABLE IF NOT EXISTS actions (
-    id INTEGER PRIMARY KEY, at TEXT, tool TEXT, arguments TEXT, status TEXT, output TEXT
+    id INTEGER PRIMARY KEY, at TEXT, tool TEXT, arguments TEXT, status TEXT, output TEXT,
+    who TEXT, why TEXT, hash TEXT
 );
-CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY, summary TEXT);
+CREATE TABLE IF NOT EXISTS switches (name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY, summary TEXT, outside TEXT);
 CREATE TABLE IF NOT EXISTS turns (
     id INTEGER PRIMARY KEY, session INTEGER, content TEXT, summarized INTEGER DEFAULT 0
 );
@@ -39,7 +42,7 @@ CREATE TABLE IF NOT EXISTS links (
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY, title TEXT, due TEXT, importance INTEGER, minutes INTEGER, after TEXT,
     status TEXT, note TEXT, request TEXT, plan TEXT, results TEXT,
-    goal TEXT, start TEXT
+    goal TEXT, start TEXT, outside TEXT
 );
 CREATE TABLE IF NOT EXISTS asks (
     id INTEGER PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, reason TEXT, status TEXT, who TEXT,
@@ -81,8 +84,16 @@ CREATE TABLE IF NOT EXISTS gates (key TEXT PRIMARY KEY, weights BLOB);
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
-COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start"), "proposals": ("draft", "harm", "act_by"),
+COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start", "outside"), "actions": ("who", "why", "hash"), "sessions": ("outside",), "proposals": ("draft", "harm", "act_by"),
            "asks": ("who", "expires", "snapshot", "sent", "note", "once"), "notices": ("harm", "act_by", "until", "kind")}
+
+
+FIELDS = ("at", "tool", "arguments", "status", "output", "who", "why")
+
+
+def seal(before: str, row: dict) -> str:
+    """앞 기록의 지문을 넣어 지문을 만든다. 중간을 고치거나 지우면 그 뒤가 모두 어긋난다."""
+    return hashlib.sha256((before + json.dumps([row[name] for name in FIELDS], ensure_ascii=False)).encode()).hexdigest()
 
 
 class Store:
@@ -165,7 +176,12 @@ class Store:
                 (session, count),
             )
 
-    def record(self, tool: str, arguments: str, status: str, output: str) -> None:
+    def record(self, tool: str, arguments: str, status: str, output: str, who: str = "", why: str = "") -> None:
+        """실행 기록을 앞 기록과 사슬처럼 이어 남긴다."""
         at = now().isoformat(timespec="seconds")
-        row = {"at": at, "tool": tool, "arguments": arguments, "status": status, "output": output}
-        self.insert("actions", row)
+        row = {"at": at, "tool": tool, "arguments": arguments, "status": status, "output": output, "who": who, "why": why}
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 대화와 작업자가 동시에 적어도 사슬이 갈라지지 않는다.
+            last = self.db.execute("SELECT hash FROM actions WHERE hash IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+            row["hash"] = seal(last["hash"] if last else "", row)
+            self.db.execute(f"INSERT INTO actions ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))

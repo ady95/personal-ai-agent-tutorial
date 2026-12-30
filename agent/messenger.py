@@ -7,6 +7,7 @@ import urllib.request
 
 from agent.approvals import card, code
 from agent.clock import now, today_text
+from agent.guard import stop
 
 BUTTONS = [("승인", "승인"), ("거절", "거절"), ("고치기", "고침")]
 
@@ -67,12 +68,14 @@ class Replies:
     def handle(self, kind: str, data: str) -> str:
         inbox, tools = self.desk.inbox, self.desk.toolbox.tools
         if kind == "글":
+            if data == "/stop":
+                return stop(self.desk.store)
             if data == "/inbox":
                 for ask in inbox.asks():
                     self.show(ask)
                 return "" if inbox.asks() else "기다리는 요청이 없습니다."
             if not self.editing:
-                return "지금은 확인 요청에만 답할 수 있습니다. 기다리는 요청 보기: /inbox"
+                return "지금은 확인 요청에만 답할 수 있습니다. 기다리는 요청 보기: /inbox, 모두 멈추기: /stop"
             number, self.editing = self.editing, None
             return self.edit(number, data)
         action, number, mark = (data.split(":") + ["", ""])[:3]
