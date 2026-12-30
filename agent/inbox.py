@@ -97,6 +97,7 @@ class Inbox:
             return f"그렇게는 할 수 없습니다. ({verdict.why})"
         if not self.store.claim("asks", ask["id"], "대기", "고침"):
             return "이미 답한 요청입니다."
+        self.store.update("asks", ask["id"], {"note": words})  # 무엇을 어떻게 고쳤는지가 가장 확실한 교훈이다.
         for task in self.store.rows("SELECT id, request FROM tasks WHERE id = ?", ask["task"]):  # 나중에 결과를 확인할 때 고친 뜻을 따르게 한다.
             self.store.update("tasks", task["id"], {"request": f"{task['request']}\n(승인하면서 고친 것: {words})"})
         self.ask(ask["task"], Request(tool.name, values, verdict.why or "고친 내용을 확인해 주세요.", verdict.once), ask["who"])

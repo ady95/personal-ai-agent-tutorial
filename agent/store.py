@@ -80,6 +80,12 @@ END;
 CREATE TABLE IF NOT EXISTS grants (
     id INTEGER PRIMARY KEY, tool TEXT, why TEXT, task INTEGER, person TEXT, until TEXT, left INTEGER
 );
+CREATE TABLE IF NOT EXISTS episodes (
+    id INTEGER PRIMARY KEY, at TEXT, request TEXT, answer TEXT, steps TEXT, skills TEXT, outcome TEXT, follows INTEGER
+);
+CREATE TABLE IF NOT EXISTS lessons (
+    id INTEGER PRIMARY KEY, episode INTEGER, at TEXT, words TEXT, fix TEXT, rule TEXT
+);
 CREATE TABLE IF NOT EXISTS gates (key TEXT PRIMARY KEY, weights BLOB);
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """

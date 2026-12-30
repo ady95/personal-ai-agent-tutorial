@@ -49,9 +49,10 @@ def take(desk: Desk, leases: Leases) -> dict | None:
 
 def work(desk: Desk, task: dict) -> None:
     number = task["id"]
-    toolbox = background(desk.toolbox, desk.inbox, number)
+    toolbox, prompt = background(desk.toolbox, desk.inbox, number), desk.prompt_for(task["request"])
+    steps, skills = desk.episodes.watch(toolbox), desk.chosen
     result = carry_out(
-        desk.llm, desk.tasks, number, toolbox, desk.prompt_for(task["request"]),
+        desk.llm, desk.tasks, number, toolbox, prompt,
         pause=lambda: bool(desk.inbox.asks(number)) or desk.tasks.get(number)["status"] == "취소" or stopped(desk.store),
     )
     if stopped(desk.store):
@@ -59,6 +60,8 @@ def work(desk: Desk, task: dict) -> None:
     elif result.stop == "waiting":
         desk.inbox.notify(f"'{task['title']}' 일을 하다가 확인이 필요해 기다리고 있습니다. /inbox 에서도 답할 수 있습니다.")
     else:
+        episode = desk.episodes.add(task["request"], result.answer, steps, skills, desk.tasks.get(number)["status"] == "완료")
+        desk.episodes.hear_edits(desk.llm, episode, number)
         lines = [result.answer, *desk.inbox.answered(number)]
         desk.inbox.notify(f"'{task['title']}' {desk.tasks.get(number)['status']}\n" + "\n".join(lines))
 

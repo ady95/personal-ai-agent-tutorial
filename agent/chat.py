@@ -82,9 +82,10 @@ def main() -> None:
     toolbox.who = "밖" if store.rows("SELECT id FROM sessions WHERE id = ? AND outside IS NOT NULL", session.id) else "사용자"
     context, reminded, waiting = "", "", ""  # waiting: 답을 기다리는 요청
     doing: list[str] = []  # 바로 전에 쓴 Skill
+    steps, last, watch = desk.episodes.watch(toolbox), None, None  # 이번에 한 일의 궤적과, 바로 전에 한 일의 번호
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 장기 목표 /goals, 확인할 일 /inbox, 예약 /schedule, 권한 /policy, 일하는 방법 /skills, 감사 기록 /audit, 긴급 중지 /stop, 말하지 않은 것 /unsaid, 끝내기 /quit")
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 장기 목표 /goals, 확인할 일 /inbox, 예약 /schedule, 권한 /policy, 일하는 방법 /skills, 한 일과 배운 것 /episodes, 감사 기록 /audit, 긴급 중지 /stop, 말하지 않은 것 /unsaid, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
 
@@ -118,7 +119,7 @@ def main() -> None:
                 print(f"{row['at']} [{row['status']}] {row['tool']} {row['arguments']}")
             continue
         if question == "/new":
-            session = Session(store, new=True)
+            session, doing, last = Session(store, new=True), [], None
             toolbox.who = "사용자"  # 밖의 글이 대화에서 사라졌다.
             print("새 대화를 시작합니다.")
             continue
@@ -173,6 +174,9 @@ def main() -> None:
             for name, why in desk.skills.broken.items():
                 print(f"읽지 못함 {name}: {why}")
             continue
+        if question == "/episodes":
+            print("\n".join(desk.episodes.lines()) or "아직 한 일이 없습니다.")
+            continue
         if question == "/policy":
             print("\n".join(f"{number}. {rule.text()}" for number, rule in enumerate(desk.policy.rules, 1)))
             continue
@@ -202,13 +206,14 @@ def main() -> None:
             continue
         request = f"{waiting}\n(추가로 알려 준 것) {question}" if waiting else question
         needs, due = desk.skills.read_request(llm, request, today_text(), doing), []
-        doing, how = needs.skills, desk.skills.text(needs.skills)
+        before_doing, doing, how = doing, needs.skills, desk.skills.text(needs.skills)
         if doing:
             print(f"  [Skill] {', '.join(doing)}")
         context, duties = builder.build(request, needs.needs, str(today())), rules.check(needs)
         for line in duties:  # LLM이 빠뜨려도 사용자는 볼 수 있다.
             print(f"  [규칙] {line}")
         goal, asks = None, []
+        steps.clear()
         if needs.work:  # 여러 단계가 필요한 일이면 목표와 완료 조건부터 정한다.
             plans = store.upcoming(str(today()), str(today() + timedelta(days=30)))
             goal = read_goal(llm, request, f"오늘은 {today_text()}이다.\n{context}\n\n[일정]\n{plans}\n\n[일하는 방법]\n{how or '없음'}", toolbox.names())
@@ -228,13 +233,15 @@ def main() -> None:
         else:
             if goal:
                 print("  [목표] " + goal.text().replace("\n", "\n         "))
-            watch = Watch(store)
+            first, watch = watch.first if watch and doing and doing == before_doing else None, Watch(store)
+            watch.first = first if first is not None else watch.first  # 이어서 고치는 일이면 앞에서 조회한 것도 근거로 본다.
             result = run_agent(
                 llm, messages, toolbox, Limits(max_steps=20, max_tokens=80_000) if goal else None,
                 on_call=lambda name, arguments: print(f"  [{name}] {arguments}"),
             )
+            left = []
             if goal and result.stop == "done" and not (goal.blocked or goal.questions()):
-                result.answer, _ = settle(llm, request, goal, watch, toolbox, lambda work: system_message(
+                result.answer, left = settle(llm, request, goal, watch, toolbox, lambda work: system_message(
                     context, preferences.lines(str(today())), duties=duties, work=work, how=how), result.answer)
                 messages[-1]["content"] = result.answer
         waiting = request if asks else ""
@@ -253,6 +260,11 @@ def main() -> None:
             listed = any(name in ("add_task", "add_aim") for name, _ in result.calls)
             for change in intents.learn(llm, question, today_text(), listed):
                 print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
+        heard = desk.episodes.hear(llm, last, question) if last else None  # 이번 말은 바로 전에 한 일에 대한 대답일 수 있다.
+        if heard and heard.kind == "고침":
+            print(f"  [배움] {'늘 지킬 것: ' + heard.rule if heard.always and heard.rule else '이번만: ' + heard.fix}")
+        again = last if heard and heard.kind == "고침" else None
+        last = desk.episodes.add(request, result.answer, steps, doing, result.stop == "done" and not left, again) if goal and goal.calls <= BIG and not asks else None
         if session.compact(llm):
             print("  (대화가 길어져 앞부분을 요약했습니다.)")
 
