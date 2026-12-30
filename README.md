@@ -4,7 +4,7 @@
 
 <img src="cover/book-cover.png" alt="개인비서 에이전트 개발 따라하기 표지" width="240">
 
-> 책을 집필하면서 절 단위로 코드를 추가합니다. 지금은 실습 환경 점검 스크립트만 들어 있습니다.
+> 책을 집필하면서 절 단위로 코드를 추가합니다. 지금은 02-1까지 들어 있습니다.
 
 ## 준비
 
@@ -23,6 +23,19 @@ cp .env.example .env
 uv run python scripts/check_env.py
 ```
 
+## 개인비서 실행
+
+```bash
+uv run python -m agent.chat          # 클라우드 LLM
+uv run python -m agent.chat --local  # 로컬 LLM (Ollama)
+```
+
+| 폴더 | 내용 |
+|---|---|
+| [agent](agent) | 책을 따라 발전하는 개인비서 |
+| [examples](examples) | 절별 실험 코드와 합성 데이터 |
+| [tests](tests) | 자동 테스트 |
+
 ## 개인비서 발전 단계
 
 | 버전 | 개인비서의 능력 | 책의 위치 |
@@ -39,7 +52,7 @@ uv run python scripts/check_env.py
 | V9 | 비용과 성능을 최적화한다 | 10장 |
 | V10 | 지속적으로 운영할 수 있다 | 11장 |
 
-절별 시작 코드와 완성 코드는 `ch03-4-start`, `ch03-4-done` 같은 Git 태그로 제공할 예정입니다.
+절별 시작 코드와 완성 코드는 `ch02-1-start`, `ch02-1-done` 같은 Git 태그로 제공합니다.
 
 ## 주의
 
