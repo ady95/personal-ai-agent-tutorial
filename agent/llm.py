@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from openai import BadRequestError, OpenAI
 from pydantic import BaseModel, ValidationError
 
-Message = dict[str, str]
+Message = dict
 
 
 class LLMError(RuntimeError):
@@ -58,6 +58,12 @@ class LLM:
         for chunk in self._create(messages, stream=True, **options):
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
+
+    def decide(self, messages: list[Message], tools: list[dict] | None = None):
+        """답하거나 도구를 고르게 한다. 응답 메시지와 사용한 토큰 수를 돌려준다."""
+        response = self._create(messages, **({"tools": tools} if tools else {}))
+        tokens = response.usage.total_tokens if response.usage else 0
+        return response.choices[0].message, tokens
 
     def parse[T: BaseModel](self, messages: list[Message], schema: type[T]) -> T:
         """답을 정해진 형식의 객체로 받는다. 형식은 서버가 아니라 여기서 보장한다."""

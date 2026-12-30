@@ -1,0 +1,12 @@
+{"steps": 1, "question": "1월 12일 일정 알려줘", "expect": "인수인계"}
+{"steps": 1, "question": "1월 6일에 누구랑 회의해?", "expect": "최 팀장"}
+{"steps": 1, "question": "치과 예약이 며칠이야?", "expect": "5일"}
+{"steps": 2, "question": "건강검진 받으려면 전날 몇 시부터 금식해야 해?", "expect": "6시"}
+{"steps": 2, "question": "분기 회의 발표 자료는 누구에게 먼저 보여줘야 해?", "expect": "윤 실장"}
+{"steps": 2, "question": "김 대표에게 어떤 자료를 보내기로 했지?", "expect": "비교 자료"}
+{"steps": 2, "question": "김 대표 미팅과 시간이 겹치는 일정이 있어?", "expect": "윤 실장"}
+{"steps": 2, "question": "분기 회의 바로 다음 날에는 누구를 만나?", "expect": "한 대리"}
+{"steps": 3, "question": "김 대표와 하기로 한 공동 연구의 예산이 얼마야?", "expect": "3000만"}
+{"steps": 3, "question": "김 대표와 하는 공동 연구에 참여하는 교수가 누구야?", "expect": "박 교수"}
+{"steps": 3, "question": "김 대표에게 보낼 자료를 맡은 사람과는 며칠에 만나?", "expect": "12일"}
+{"steps": 3, "question": "분기 회의 발표 자료를 검토해 줄 사람과 며칠에 통화해?", "expect": "8일"}

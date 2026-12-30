@@ -1,25 +1,31 @@
-"""V0: 터미널에서 대화하는 개인비서.
+"""터미널에서 대화하는 개인비서.
 
 실행: uv run python -m agent.chat
 """
 
-from datetime import date
-
 from dotenv import load_dotenv
 
+from agent.clock import today_text
 from agent.llm import LLM
+from agent.loop import run_agent
+from agent.tools import TOOLS
 
 SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 - 한국어로 짧고 분명하게 답한다.
-- 모르는 것은 지어내지 않고 모른다고 말한다.
+- 일정과 메모는 추측하지 않고 도구로 확인한다.
+- 확인할 수 없는 것은 지어내지 않고 모른다고 말한다.
 오늘은 {today}이다."""
+
+
+def system_message() -> dict:
+    return {"role": "system", "content": SYSTEM_PROMPT.format(today=today_text())}
 
 
 def main() -> None:
     load_dotenv()
     llm = LLM.from_env()
-    messages = [{"role": "system", "content": SYSTEM_PROMPT.format(today=date.today())}]
-    print(f"개인비서 V0 ({llm.model}) - 끝내려면 /quit")
+    messages = [system_message()]
+    print(f"개인비서 ({llm.model}) - 끝내려면 /quit")
 
     while True:
         try:
@@ -31,13 +37,13 @@ def main() -> None:
         if not question:
             continue
         messages.append({"role": "user", "content": question})
-        print("비서> ", end="", flush=True)
-        answer = ""
-        for piece in llm.stream(messages):
-            print(piece, end="", flush=True)
-            answer += piece
-        print()
-        messages.append({"role": "assistant", "content": answer})
+        result = run_agent(
+            llm, messages, TOOLS, on_call=lambda name, arguments: print(f"  [{name}] {arguments}")
+        )
+        if result.stop == "done":
+            print(f"비서> {result.answer}")
+        else:
+            print(f"비서> 일을 끝내지 못하고 멈췄습니다. (이유: {result.stop})")
 
 
 if __name__ == "__main__":
