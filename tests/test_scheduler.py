@@ -31,11 +31,11 @@ def test_missed_runs_happen_once_or_not_at_all():
 
 def test_heartbeat_tells_each_thing_once():
     store = Store(":memory:")
-    assert beat(store, at(4, "09:00")) == ["2027-01-08에 14:30 전화 회의 일정과 15:00 미팅 일정이 겹칩니다."]
-    assert beat(store, at(4, "09:10")) == []
+    assert list(beat(store, at(4, "09:00")).values()) == ["2027-01-08에 14:30 전화 회의 일정과 15:00 미팅 일정이 겹칩니다."]
+    assert beat(store, at(4, "09:10")) == {}
     Tasks(store).add(TaskArgs(title="보고서", due="2027-01-04", minutes=600))
-    assert "보고서" in beat(store, at(4, "09:20"))[0]
-    assert beat(store, at(5, "09:40"))[0].startswith("10:00에 치과")
+    assert "보고서" in str(beat(store, at(4, "09:20")))
+    assert "10:00에 치과" in str(beat(store, at(5, "09:40")))
 
 
 def test_briefing_material_is_complete():

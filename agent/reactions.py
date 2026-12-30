@@ -14,6 +14,7 @@ from agent.prompt import system_message
 from agent.recovery import Leases, wait_time
 from agent.rules import Rules
 from agent.store import Store
+from agent.timing import soon, weigh
 from agent.tools import Level, Toolbox
 
 QUIET = dt.timedelta(seconds=5)  # 일정을 연달아 고치면 잠잠해질 때까지 기다린다.
@@ -62,7 +63,7 @@ def tell_new(store: Store, inbox: Inbox, found: dict[str, str]) -> None:
     for key, text in found.items():
         if not store.rows("SELECT key FROM told WHERE key = ?", key):
             store.insert("told", {"key": key, "at": dt.datetime.now().isoformat()})
-            inbox.notify(text)
+            inbox.notify(text, **weigh(store, key))
 
 
 def read_outside(llm: LLM, store: Store, inbox: Inbox, sender: str, text: str) -> str:
@@ -87,6 +88,6 @@ def react(desk, moment: dt.datetime, leases: Leases) -> None:
                 leases.delay(name, wait_time(error, leases.tries(name)) or 60)
                 return
             if answer.strip(" .'") != "없음":
-                desk.inbox.notify(f"{data['from']}에게서 온 소식: {answer}")
+                desk.inbox.notify(f"{data['from']}에게서 온 소식: {answer}", "보통", soon(moment))
             desk.store.claim("queue", row["id"], "진행", "완료")
             leases.release(name)

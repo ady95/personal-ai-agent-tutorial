@@ -40,8 +40,11 @@ class Inbox:
             self.store.claim("tasks", ask["task"], "막힘", "대기")
         return output
 
-    def notify(self, text: str) -> None:
-        self.store.insert("notices", {"at": datetime.now().isoformat(timespec="seconds"), "text": text})
+    def notify(self, text: str, harm: str = "작음", act_by: str = "", until: str = "", kind: str = "소식") -> None:
+        """소식을 남긴다. 바로 말을 걸지는 손해와 기한을 보고 timing이 정한다."""
+        self.store.insert("notices", {
+            "at": datetime.now().isoformat(timespec="seconds"), "text": text, "harm": harm, "act_by": act_by, "until": until, "kind": kind,
+        })
 
     def news(self) -> list[dict]:
         """아직 보여 주지 않은 소식. 한 번 꺼내면 본 것으로 표시한다."""

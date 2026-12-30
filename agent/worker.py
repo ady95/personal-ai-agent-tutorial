@@ -20,9 +20,15 @@ from agent.plans import Plan, Step
 from agent.reactions import react
 from agent.recovery import Leases, recover, wait_time
 from agent.tasks import TaskArgs
+from agent.timing import soon, speak, weigh
 from agent.works import carry_out
 
 REST = 2  # 할 일이 없을 때 쉬는 시간(초)
+
+
+def send(text: str) -> None:
+    """사용자에게 따로 말을 건다. 지금은 작업자의 화면에 띄운다."""
+    print(f"[알림 {now():%H:%M}] {text}", flush=True)
 
 
 def take(desk: Desk, leases: Leases) -> dict | None:
@@ -42,7 +48,7 @@ def work(desk: Desk, task: dict) -> None:
         pause=lambda: bool(desk.inbox.asks(number)) or desk.tasks.get(number)["status"] == "취소",
     )
     if result.stop == "waiting":
-        desk.inbox.notify(f"'{task['title']}' 일을 하다가 확인이 필요해 기다리고 있습니다. /inbox 에서 답해 주세요.")
+        desk.inbox.notify(f"'{task['title']}' 일을 하다가 확인이 필요해 기다리고 있습니다. /inbox 에서 답해 주세요.", "보통", soon(now()))
     else:
         lines = [result.answer, *desk.inbox.answered(number)]
         desk.inbox.notify(f"'{task['title']}' {desk.tasks.get(number)['status']}\n" + "\n".join(lines))
@@ -61,13 +67,13 @@ def work_safely(desk: Desk, task: dict, leases: Leases) -> None:
         else:
             leases.release(name)
             desk.tasks.move(task["id"], "막힘", f"{type(error).__name__}: {error}"[:200])
-            desk.inbox.notify(f"'{task['title']}' 일을 하다가 문제가 생겨 멈췄습니다. {type(error).__name__}: {error}"[:300])
+            desk.inbox.notify(f"'{task['title']}' 일을 하다가 문제가 생겨 멈췄습니다. {type(error).__name__}: {error}"[:300], "보통", soon(now()))
 
 
 def start(desk: Desk, row: dict) -> None:
     """예약한 시각이 된 일을 시작한다. 오래 걸릴 수 있는 일은 작업으로 만들어 차례를 기다린다."""
     if row["kind"] == "브리핑":
-        desk.inbox.notify(brief(desk.llm, desk.store, today()))
+        desk.inbox.notify(brief(desk.llm, desk.store, today()), kind="예약")
         return
     step = Step(id=1, what=row["request"], tool=None, after=[], covers=[])
     desk.tasks.add(TaskArgs(title=row["title"], minutes=5), Plan(steps=[step], blocked=[]), row["request"])
@@ -85,8 +91,9 @@ def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
             react(desk, moment, leases)
             if looked is None or moment - looked >= EVERY or moment < looked:
                 looked = moment
-                for text in beat(desk.store, moment):
-                    desk.inbox.notify(text)
+                for key, text in beat(desk.store, moment).items():
+                    desk.inbox.notify(text, **weigh(desk.store, key))
+            speak(desk.store, moment, send, desk.proposals.record())
         except Exception as error:  # 한 번 실패해도 시계는 멈추지 않는다.
             print(f"예약 실행 실패: {type(error).__name__}: {error}", flush=True)
 

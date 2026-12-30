@@ -236,5 +236,5 @@ def catch_up(desk, moment: dt.datetime) -> int:
             until = f"{slots[0].date}T{slots[0].start}:00"
         else:
             continue
-        count += desk.proposals.add(Proposal(key=key, kind="목표", text=text, why=why, action=action, until=until), moment)
+        count += desk.proposals.add(Proposal(key=key, kind="목표", text=text, why=why, action=action, until=until, act_by=until), moment)
     return count

@@ -33,6 +33,7 @@ def gather(store: Store, day: dt.date) -> dict[str, list[str]]:
         "마감을 넘길 일": [line for line in order[TOP:] if "마감을 넘긴다" in line],
         "떠올릴 일": Intents(store).due(str(day)),
         "답을 기다리는 확인 요청": [f"{ask['tool']} {ask['arguments']}" for ask in Inbox(store).asks()],
+        "답을 기다리는 제안": [row["text"].splitlines()[0] for row in store.rows("SELECT text FROM proposals WHERE status = '새로' ORDER BY id LIMIT 3")],
         "내일 첫 일정": [f"{e['start']} {e['title']}" for e in first],
     }
 

@@ -29,10 +29,10 @@ def look(store: Store, moment: dt.datetime) -> dict[str, str]:
     return found
 
 
-def beat(store: Store, moment: dt.datetime) -> list[str]:
+def beat(store: Store, moment: dt.datetime) -> dict[str, str]:
     """새로 찾은 것만 돌려준다. 이미 알린 일은 다시 알리지 않는다."""
     told = {row["key"] for row in store.rows("SELECT key FROM told")}
     new = {key: text for key, text in look(store, moment).items() if key not in told}
     for key in new:
         store.insert("told", {"key": key, "at": moment.isoformat()})
-    return list(new.values())
+    return new

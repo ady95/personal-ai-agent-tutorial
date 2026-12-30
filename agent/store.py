@@ -47,9 +47,13 @@ CREATE TABLE IF NOT EXISTS schedules (
     id INTEGER PRIMARY KEY, title TEXT, kind TEXT, request TEXT, at TEXT, days TEXT, next TEXT
 );
 CREATE TABLE IF NOT EXISTS told (key TEXT PRIMARY KEY, at TEXT);
-CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY, at TEXT, text TEXT, seen INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS notices (
+    id INTEGER PRIMARY KEY, at TEXT, text TEXT, seen INTEGER DEFAULT 0, harm TEXT, act_by TEXT, until TEXT, kind TEXT
+);
+CREATE TABLE IF NOT EXISTS spoken (name TEXT PRIMARY KEY, at TEXT, said INTEGER, asked INTEGER, why TEXT);
 CREATE TABLE IF NOT EXISTS proposals (
-    id INTEGER PRIMARY KEY, key TEXT UNIQUE, kind TEXT, text TEXT, why TEXT, action TEXT, until TEXT, at TEXT, status TEXT, draft TEXT
+    id INTEGER PRIMARY KEY, key TEXT UNIQUE, kind TEXT, text TEXT, why TEXT, action TEXT, until TEXT, at TEXT, status TEXT, draft TEXT,
+    harm TEXT, act_by TEXT
 );
 CREATE TABLE IF NOT EXISTS aims (
     id INTEGER PRIMARY KEY, title TEXT, target REAL, unit TEXT, minutes INTEGER, start TEXT, due TEXT, status TEXT
@@ -71,7 +75,8 @@ END;
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
-COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start"), "proposals": ("draft",)}
+COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start"), "proposals": ("draft", "harm", "act_by"),
+           "notices": ("harm", "act_by", "until", "kind")}
 
 
 class Store:

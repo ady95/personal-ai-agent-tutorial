@@ -29,7 +29,7 @@ class FakeLLM:
 
 
 def gap(event, evidence):
-    return Gap(event=event, evidence=evidence, text="자료가 없습니다.", action="초안을 써줘", draft=False)
+    return Gap(event=event, evidence=evidence, text="자료가 없습니다.", action="초안을 써줘", draft=False, harm="보통", act_by="2027-01-08")
 
 
 def test_collect_brings_scattered_lines_together():
@@ -54,6 +54,7 @@ def test_gap_without_evidence_is_dropped():
     found = [item for item, _ in discover(llm, ["일정: 미팅", "메모: 약속"], {1: event}, NOW)]
     assert [item.key.split(":")[1] for item in found] == ["5", "0"]
     assert found[0].why == "메모: 약속" and found[0].until == "2027-01-08T15:00:00"
+    assert found[0].act_by == "2027-01-08T23:59"
 
 
 def test_llm_is_asked_only_when_something_changed():

@@ -14,6 +14,7 @@ from agent.facts import Facts
 from agent.llm import LLM
 from agent.proposals import Proposal
 from agent.store import ROOT, Store
+from agent.timing import Harm, clean_time
 
 EVERY = dt.timedelta(hours=1)
 DAYS = 3  # 이만큼 앞까지 내다본다.
@@ -32,6 +33,10 @@ GUIDE = """개인비서로서 다가오는 일정에서 빠진 준비나 곤란�
 - 대부분은 문제가 없다. 없으면 빈 목록으로 답한다."""
 
 
+HARM = "모르고 지나갔을 때의 손해. 돈, 건강, 신뢰, 계약처럼 되돌리기 어려운 것을 잃으면 큼. 불편하거나 다시 해야 하면 보통. 몰라도 별일 없으면 작음"
+ACT_BY = "손을 쓰려면 늦어도 언제까지 알아야 하는지(YYYY-MM-DDTHH:MM). 준비하고 움직이는 데 걸리는 시간을 뺀다. 지금 바로 움직여야 하면 지금을 적는다. 정해진 때가 없으면 null"
+
+
 class Gap(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -40,6 +45,8 @@ class Gap(BaseModel):
     text: str = Field(description="사용자에게 할 말 한두 문장. 무엇이 문제이고 언제까지 해야 하는지")
     action: str = Field(description="사용자가 받아들이면 비서가 할 일. 비서에게 부탁하는 말로 적는다. 알리기만 하면 되면 빈 문자열")
     draft: bool = Field(description="보낼 글이나 자료의 초안을 미리 써 두면 도움이 되면 true")
+    harm: Harm = Field(description=HARM)
+    act_by: str | None = Field(description=ACT_BY)
 
 
 class Gaps(BaseModel):
@@ -115,6 +122,7 @@ def discover(llm: LLM, lines: list[str], owner: dict[int, dict], moment: dt.date
         found.append((Proposal(
             key=f"문맥:{event['id'] if event else 0}:{mark}", kind="문맥", text=gap.text, why=" / ".join(proof),
             action=gap.action, until=f"{event['date']}T{event['start']}:00" if event else (moment + dt.timedelta(days=DAYS)).isoformat(timespec="seconds"),
+            harm=gap.harm, act_by=clean_time(gap.act_by),
         ), gap.draft))
     return found
 

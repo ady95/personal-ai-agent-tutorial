@@ -55,7 +55,7 @@ def day(way: str, llm: Counting, seed: int) -> tuple[int, int, int]:
         moment = dt.datetime.combine(DAY, dt.time(minutes // 60, minutes % 60))
         happen(store, f"{moment:%H:%M}", seed)
         if way == "코드로 먼저 찾기":
-            told += [(moment, text) for text in beat(store, moment)]
+            told += [(moment, text) for text in beat(store, moment).values()]
             continue
         calls += 1
         content = (f"지금은 {moment:%Y-%m-%d %H:%M}이다.\n[오늘 일정]\n{store.upcoming(str(DAY), str(DAY))}\n\n"
