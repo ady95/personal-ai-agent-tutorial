@@ -50,7 +50,7 @@ class Intents:
     def learn(self, llm: LLM, text: str, today: str, listed: bool = False) -> list[IntentChange]:
         """사용자의 말에서 앞으로 할 일을 찾는다. today는 2027-01-04로 시작한다.
 
-        listed는 같은 말로 작업 목록에 일을 넣었다는 뜻이다. 그때는 사람이나 일정에 묶인 일만 기억한다.
+        listed는 같은 말로 작업 목록이나 장기 목표에 넣었다는 뜻이다. 그때는 사람이나 일정에 묶인 일만 기억한다.
         """
         known = "\n".join(f"{item['id']}. {item['text']}" for item in self.open())
         content = f"[기록해 둔 일]\n{known or '없음'}\n\n[사용자의 말]\n{text}"
@@ -59,6 +59,9 @@ class Intents:
         changes = llm.parse(messages, IntentChanges).changes
         if listed:
             changes = [c for c in changes if c.action != "추가" or c.person or c.event]
+        # 양을 채우는 장기 목표는 진행을 따로 세므로 여기에 또 적지 않는다.
+        aims = [f"{aim['target']:g}{aim['unit']}" for aim in self.store.rows("SELECT target, unit FROM aims WHERE status = '진행'")]
+        changes = [c for c in changes if c.action != "추가" or not any(aim in c.text.replace(" ", "") for aim in aims)]
         return [c for c in changes if self.apply(c, today[:10])]
 
     def apply(self, change: IntentChange, today: str) -> bool:

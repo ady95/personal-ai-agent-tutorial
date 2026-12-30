@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 
 # 확인 없이 실행하지만 무언가를 바꾸는 도구. 그 밖의 자동 도구는 읽기만 한다.
-WRITES = ("add_event", "move_event", "send_message", "add_task", "change_task", "set_task", "add_schedule", "remove_schedule")
+WRITES = ("add_event", "move_event", "send_message", "add_task", "change_task", "set_task", "add_schedule", "remove_schedule",
+          "add_aim", "record_progress", "stop_aim")
 
 
 class Level(StrEnum):

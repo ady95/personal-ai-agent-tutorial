@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY, at TEXT, text TEXT, 
 CREATE TABLE IF NOT EXISTS proposals (
     id INTEGER PRIMARY KEY, key TEXT UNIQUE, kind TEXT, text TEXT, why TEXT, action TEXT, until TEXT, at TEXT, status TEXT, draft TEXT
 );
+CREATE TABLE IF NOT EXISTS aims (
+    id INTEGER PRIMARY KEY, title TEXT, target REAL, unit TEXT, minutes INTEGER, start TEXT, due TEXT, status TEXT
+);
+CREATE TABLE IF NOT EXISTS progress (id INTEGER PRIMARY KEY, aim INTEGER, day TEXT, amount REAL);
 CREATE TABLE IF NOT EXISTS leases (name TEXT PRIMARY KEY, until TEXT, tries INTEGER);
 CREATE TABLE IF NOT EXISTS effects (
     key TEXT PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, status TEXT, output TEXT

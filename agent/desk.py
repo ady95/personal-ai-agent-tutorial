@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from agent.aims import Aims
 from agent.clock import today, today_text
 from agent.context import ContextBuilder, read_request
 from agent.facts import Facts
@@ -30,9 +31,10 @@ class Desk:
         self.builder = ContextBuilder(self.memory, self.facts, graph=self.graph)
         self.preferences = Preferences(self.store)
         self.tasks, self.inbox = Tasks(self.store), Inbox(self.store)
+        self.aims = Aims(self.store)
         self.scheduler, self.proposals = Scheduler(self.store), Proposals(self.store)
         self.servers = connect_all()
-        tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + self.scheduler.tools() + load_tools(self.servers)
+        tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + self.aims.tools() + self.scheduler.tools() + load_tools(self.servers)
         self.toolbox = Toolbox(tools, approve, self.store.record)
 
     def prompt_for(self, request: str) -> Callable[[str], dict]:

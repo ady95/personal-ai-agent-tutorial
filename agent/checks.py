@@ -21,6 +21,7 @@ RETRY = ("빠뜨림", "잘못됨", "일시 오류")  # 비서가 다시 해 볼 
 WATCH = {  # 바뀌었는지 볼 표와 열
     "events": ("일정", "*"), "messages": ("보낸 메시지", "*"),
     "schedules": ("예약", "id, title, kind, request, at, days"), "tasks": ("맡은 일", "id, title, due, importance, minutes, after, status, note"),
+    "aims": ("장기 목표", "*"), "progress": ("장기 목표에서 한 양", "*"),
 }
 LONG = 600  # 조회 결과 하나에서 근거로 쓸 글자 수
 
@@ -83,7 +84,7 @@ class Watch:
         """새로 생기거나 바뀐 것. 도구가 됐다고 말한 것이 아니라 실제로 남은 것이다."""
         lines = []
         for table, rows in self.look().items():
-            name, old = WATCH[table][0], self.before[table]
+            name, old = WATCH[table][0], self.before.get(table, {})
             for number, row in rows.items():
                 if number not in old:
                     lines.append(f"{name} 새로 생김: {short(row)}")

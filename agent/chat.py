@@ -49,9 +49,10 @@ def show_news(desk: Desk) -> None:
     for row in desk.inbox.news():
         print(f"  [소식 {row['at'][11:16]}] " + row["text"].replace("\n", "\n         "))
     for row in desk.proposals.fresh(now()):
-        print(f"  [제안 {row['id']}] {row['text']}\n         근거: {row['why']}")
+        text = row["text"].replace("\n", "\n         ")
+        print(f"  [제안 {row['id']}] {text}\n         근거: {row['why']}")
         if row["action"]:
-            print(f"         받아들이면: {row['action']}")
+            print(f"         받아들이면: {row['action'].splitlines()[0]}")
         print(f"         받아들이기 /yes {row['id']}, 필요 없음 /no {row['id']}" + (f", 써 둔 초안 보기 /draft {row['id']} (채울 곳 {row['draft'].count(BLANK)}개)" if row["draft"] else ""))
 
 
@@ -76,7 +77,7 @@ def main() -> None:
     context, reminded, waiting = "", "", ""  # waiting: 답을 기다리는 요청
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 확인할 일 /inbox, 예약 /schedule, 끝내기 /quit")
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 장기 목표 /goals, 확인할 일 /inbox, 예약 /schedule, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
 
@@ -141,6 +142,9 @@ def main() -> None:
                 print("취소했습니다. 하고 있던 단계까지만 하고 멈춥니다.")
             except ValueError as error:
                 print(f"취소할 수 없습니다. {error}")
+            continue
+        if question == "/goals":
+            print("\n".join(desk.aims.lines()) or "장기 목표가 없습니다.")
             continue
         if question == "/schedule":
             print("\n".join(desk.scheduler.lines()) or "예약이 없습니다.")
@@ -211,7 +215,7 @@ def main() -> None:
         names = {entity["id"]: entity["name"] for entity in graph.entities()}
         for doubt in graph.learn(llm):  # 새로 기억한 사실이 있을 때만 LLM을 부른다.
             print(f"  [확인] '{names[doubt['old']]}'와 같은 대상인가요? 맞으면 /same {doubt['old']} {doubt['new']}")
-        listed = any(name == "add_task" for name, _ in result.calls)
+        listed = any(name in ("add_task", "add_aim") for name, _ in result.calls)
         for change in intents.learn(llm, question, today_text(), listed):
             print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
         if session.compact(llm):
