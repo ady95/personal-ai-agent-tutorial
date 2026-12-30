@@ -7,6 +7,7 @@ from agent.goals import Goal
 from agent.llm import LLM
 from agent.loop import Result
 from agent.plans import run_plan
+from agent.recovery import already, once
 from agent.tasks import Tasks
 from agent.tools import Toolbox
 
@@ -28,7 +29,12 @@ def carry_out(llm: LLM, tasks: Tasks, number: int, toolbox: Toolbox, prompt, pau
         tasks.move(number, "진행")
     watch = Watch(tasks.store, task["start"])
     tasks.store.update("tasks", number, {"start": watch.save()})
-    results = run_plan(llm, task["request"], plan, toolbox, prompt, done=done, on_done=lambda now: tasks.save(number, now), pause=pause)
+    if finished := already(tasks.store, number):  # 하다가 꺼진 단계가 이미 한 일을 알려 준다.
+        base, note = prompt, "\n이 작업에서 이미 실행한 것. 다시 하지 않는다:\n" + "\n".join(finished)
+        prompt = lambda work: base(work + note)
+    results = run_plan(llm, task["request"], plan, once(toolbox, tasks.store, number), prompt, done=done, on_done=lambda now: tasks.save(number, now), pause=pause)
+    if tasks.get(number)["status"] == "취소":
+        return Result(answer="취소했습니다. 이미 한 일은 남아 있습니다.\n" + "\n".join(already(tasks.store, number)), stop="cancelled")
     lines = [f"{step}. {result.answer or '끝내지 못함: ' + result.stop}" for step, result in results.items()]
     left = [step.what for step in plan.steps if step.id not in results or results[step.id].stop != "done"]
     if left:

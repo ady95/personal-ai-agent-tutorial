@@ -3,6 +3,7 @@ import random
 
 import pytest
 
+from agent.tools import Toolbox
 from agent.works import carry_out
 from agent.loop import Result
 from agent.plans import Plan, Step
@@ -71,9 +72,9 @@ def test_saved_plan_skips_finished_steps(monkeypatch):
     steps = [Step(id=1, what="가", tool=None, after=[], covers=[]), Step(id=2, what="나", tool=None, after=[1], covers=[])]
     tasks = Tasks(Store(":memory:"))
     number = tasks.add(TaskArgs(title="일"), Plan(steps=steps, blocked=[]), "요청")
-    carry_out(None, tasks, number, None, lambda work: {"role": "system", "content": work})
+    carry_out(None, tasks, number, Toolbox([]), lambda work: {"role": "system", "content": work})
     assert tasks.get(number)["status"] == "막힘"
-    carry_out(None, tasks, number, None, lambda work: {"role": "system", "content": work})
+    carry_out(None, tasks, number, Toolbox([]), lambda work: {"role": "system", "content": work})
     assert ran == ["가", "나", "나"] and tasks.get(number)["status"] == "완료"
 
 

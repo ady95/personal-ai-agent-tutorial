@@ -13,6 +13,7 @@ from agent.llm import LLM
 from agent.loop import Result
 from agent.plans import Plan, Step
 from agent.store import Store
+from agent.tools import WRITES
 
 MAX_FIXES = 2  # 다시 하는 횟수
 CHUNK = 5  # 한 단계에 묶는 남은 일의 수
@@ -94,10 +95,9 @@ class Watch:
     def seen(self) -> list[str]:
         """일하는 동안 조회한 내용과 실패한 도구. 무엇을 했어야 하는지 알려 준다."""
         rows = self.store.rows("SELECT * FROM actions WHERE id > ? ORDER BY id", self.first)
-        writes = ("add_event", "move_event", "send_message", "add_task", "change_task", "set_task", "add_schedule", "remove_schedule")
         return [
             f"{row['tool']} {row['arguments']} → {row['output'][:LONG]}"
-            for row in rows if row["status"] != "done" or row["tool"] not in writes
+            for row in rows if row["status"] != "done" or row["tool"] not in WRITES
         ]
 
 

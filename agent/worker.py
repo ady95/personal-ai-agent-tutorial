@@ -15,16 +15,18 @@ from agent.heartbeat import EVERY, beat
 from agent.inbox import background
 from agent.plans import Plan, Step
 from agent.reactions import react
+from agent.recovery import Leases, recover, wait_time
 from agent.tasks import TaskArgs
 from agent.works import carry_out
 
 REST = 2  # 할 일이 없을 때 쉬는 시간(초)
 
 
-def take(desk: Desk) -> dict | None:
+def take(desk: Desk, leases: Leases) -> dict | None:
     """계획이 있는 대기 작업을 하나 맡는다. 다른 작업자가 먼저 맡았으면 다음 것을 본다."""
     for task in desk.store.rows("SELECT id FROM tasks WHERE status = '대기' AND plan IS NOT NULL ORDER BY id"):
         if desk.store.claim("tasks", task["id"], "대기", "진행"):
+            leases.take(f"tasks:{task['id']}")
             return desk.tasks.get(task["id"])
     return None
 
@@ -34,13 +36,29 @@ def work(desk: Desk, task: dict) -> None:
     toolbox = background(desk.toolbox, desk.inbox, number)
     result = carry_out(
         desk.llm, desk.tasks, number, toolbox, desk.prompt_for(task["request"]),
-        pause=lambda: bool(desk.inbox.asks(number)),
+        pause=lambda: bool(desk.inbox.asks(number)) or desk.tasks.get(number)["status"] == "취소",
     )
     if result.stop == "waiting":
         desk.inbox.notify(f"'{task['title']}' 일을 하다가 확인이 필요해 기다리고 있습니다. /inbox 에서 답해 주세요.")
     else:
         lines = [result.answer, *desk.inbox.answered(number)]
         desk.inbox.notify(f"'{task['title']}' {desk.tasks.get(number)['status']}\n" + "\n".join(lines))
+
+
+def work_safely(desk: Desk, task: dict, leases: Leases) -> None:
+    """실패해도 작업자는 멈추지 않는다. 잠깐의 문제면 나중에 다시 하고, 아니면 사용자에게 알린다."""
+    name = f"tasks:{task['id']}"
+    try:
+        work(desk, task)
+        leases.release(name)
+    except Exception as error:
+        if (seconds := wait_time(error, leases.tries(name))) is not None:
+            leases.delay(name, seconds)  # 임대가 끝나면 recover가 다시 대기로 돌린다.
+            print(f"{task['id']}번: {type(error).__name__}, {seconds}초 뒤에 다시 합니다.", flush=True)
+        else:
+            leases.release(name)
+            desk.tasks.move(task["id"], "막힘", f"{type(error).__name__}: {error}"[:200])
+            desk.inbox.notify(f"'{task['title']}' 일을 하다가 문제가 생겨 멈췄습니다. {type(error).__name__}: {error}"[:300])
 
 
 def start(desk: Desk, row: dict) -> None:
@@ -52,14 +70,16 @@ def start(desk: Desk, row: dict) -> None:
     desk.tasks.add(TaskArgs(title=row["title"], minutes=5), Plan(steps=[step], blocked=[]), row["request"])
 
 
-def watch_clock(desk: Desk, stop: threading.Event) -> None:
+def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
     """작업이 오래 걸려도 시각을 놓치지 않도록 따로 돈다."""
     looked = None
     while not stop.wait(REST):
         moment = now()
         try:
+            leases.renew()
+            recover(desk.store, desk.inbox)
             desk.scheduler.run_due(moment, lambda row: start(desk, row))
-            react(desk, moment)
+            react(desk, moment, leases)
             if looked is None or moment - looked >= EVERY or moment < looked:
                 looked = moment
                 for text in beat(desk.store, moment):
@@ -72,14 +92,14 @@ def main() -> None:
     load_dotenv()
     desk = Desk()
     print("작업자를 시작합니다. 끝내기 Ctrl+C", flush=True)
-    stop = threading.Event()
-    clock = threading.Thread(target=watch_clock, args=[desk, stop])
+    stop, leases = threading.Event(), Leases(desk.store)
+    clock = threading.Thread(target=watch_clock, args=[desk, stop, leases])
     clock.start()
     try:
         while True:
-            if task := take(desk):
+            if task := take(desk, leases):
                 print(f"{task['id']}번을 시작합니다: {task['title']}", flush=True)
-                work(desk, task)
+                work_safely(desk, task, leases)
                 print(f"{task['id']}번: {desk.tasks.get(task['id'])['status']}", flush=True)
             else:
                 time.sleep(REST)

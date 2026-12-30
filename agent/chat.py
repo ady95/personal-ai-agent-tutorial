@@ -113,6 +113,14 @@ def main() -> None:
             except ValueError as error:
                 print(f"이어서 할 수 없습니다. {error}")
             continue
+        if question.startswith("/cancel "):
+            number = question.split()[1]
+            try:
+                tasks.move(int(number), "취소")
+                print("취소했습니다. 하고 있던 단계까지만 하고 멈춥니다.")
+            except ValueError as error:
+                print(f"취소할 수 없습니다. {error}")
+            continue
         if question == "/schedule":
             print("\n".join(desk.scheduler.lines()) or "예약이 없습니다.")
             continue

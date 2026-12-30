@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS schedules (
 );
 CREATE TABLE IF NOT EXISTS told (key TEXT PRIMARY KEY, at TEXT);
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY, at TEXT, text TEXT, seen INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS leases (name TEXT PRIMARY KEY, until TEXT, tries INTEGER);
+CREATE TABLE IF NOT EXISTS effects (
+    key TEXT PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, status TEXT, output TEXT
+);
 CREATE TABLE IF NOT EXISTS queue (
     id INTEGER PRIMARY KEY, key TEXT UNIQUE, source TEXT, data TEXT, at TEXT, status TEXT
 );
@@ -85,6 +89,10 @@ class Store:
     def rows(self, sql: str, *values) -> list[dict]:
         with self.lock:
             return [dict(row) for row in self.db.execute(sql, values)]
+
+    def write(self, sql: str, *values) -> None:
+        with self.lock, self.db:
+            self.db.execute(sql, values)
 
     def insert(self, table: str, row: dict) -> int:
         names, marks = ", ".join(row), ", ".join("?" * len(row))

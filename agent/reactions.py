@@ -11,6 +11,7 @@ from agent.llm import LLM
 from agent.loop import run_agent
 from agent.office import read_tools, write_tools
 from agent.prompt import system_message
+from agent.recovery import Leases, wait_time
 from agent.rules import Rules
 from agent.store import Store
 from agent.tools import Level, Toolbox
@@ -72,14 +73,20 @@ def read_outside(llm: LLM, store: Store, inbox: Inbox, sender: str, text: str) -
     return run_agent(llm, [system_message(), {"role": "user", "content": content}], toolbox).answer
 
 
-def react(desk, moment: dt.datetime) -> None:
+def react(desk, moment: dt.datetime, leases: Leases) -> None:
     """쌓인 변화를 처리한다. 작업자가 몇 초마다 부른다."""
     for event in changed_events(desk.store):
         tell_new(desk.store, desk.inbox, notes_for(desk.store, desk.rules, event, moment.date()))
     for row in desk.store.rows("SELECT * FROM queue WHERE source = '글' AND status = '대기' ORDER BY id LIMIT 1"):
         if desk.store.claim("queue", row["id"], "대기", "진행"):
-            data = json.loads(row["data"])
-            answer = read_outside(desk.llm, desk.store, desk.inbox, data["from"], data["text"])
+            data, name = json.loads(row["data"]), f"queue:{row['id']}"
+            leases.take(name)
+            try:
+                answer = read_outside(desk.llm, desk.store, desk.inbox, data["from"], data["text"])
+            except Exception as error:
+                leases.delay(name, wait_time(error, leases.tries(name)) or 60)
+                return
             if answer.strip(" .'") != "없음":
                 desk.inbox.notify(f"{data['from']}에게서 온 소식: {answer}")
             desk.store.claim("queue", row["id"], "진행", "완료")
+            leases.release(name)
