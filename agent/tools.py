@@ -36,6 +36,7 @@ class Verdict:
     decision: Decision
     why: str = ""
     hours: str = ""  # 보류라면 이 시간대가 지난 뒤에 다시 정한다.
+    once: bool = False  # 이번 한 번만 허락할 수 있는 일. 글의 내용을 보고 내린 결정이 그렇다.
 
 
 class Args(BaseModel):
@@ -81,6 +82,7 @@ class Request:
     tool: str
     arguments: dict
     reason: str
+    once: bool = False
 
 
 def by_level(tool: Tool, args: Args, who: str) -> Verdict:
@@ -152,7 +154,7 @@ class Toolbox:
             args = tool.args.model_validate_json(arguments)
             # 2. 결정
             verdict = self.judge(tool, args, self.who)
-            request = Request(name, args.model_dump(mode="json"), verdict.why)
+            request = Request(name, args.model_dump(mode="json"), verdict.why, verdict.once)
             if verdict.decision in REPLIES:
                 if verdict.decision == Decision.DEFER:
                     self.hold(request, self.who)

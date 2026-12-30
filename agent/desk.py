@@ -3,7 +3,8 @@
 from collections.abc import Callable
 
 from agent.aims import Aims
-from agent.clock import today, today_text
+from agent.approvals import Grants
+from agent.clock import now, today, today_text
 from agent.context import ContextBuilder, read_request
 from agent.facts import Facts
 from agent.gate import Gate
@@ -12,6 +13,7 @@ from agent.inbox import Inbox
 from agent.llm import LLM
 from agent.mcp_client import connect_all, load_tools
 from agent.memory import Memory, make_embed
+from agent.messenger import make_messenger
 from agent.office import facts, read_tools, write_tools
 from agent.policy import Policy
 from agent.preferences import Preferences
@@ -34,13 +36,13 @@ class Desk:
         self.builder = ContextBuilder(self.memory, self.facts, graph=self.graph)
         self.preferences = Preferences(self.store)
         self.tasks, self.inbox = Tasks(self.store), Inbox(self.store)
-        self.aims = Aims(self.store)
+        self.aims, self.messenger = Aims(self.store), make_messenger()
         self.scheduler, self.proposals = Scheduler(self.store), Proposals(self.store)
         self.servers = connect_all()
         tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + self.aims.tools() + self.scheduler.tools() + load_tools(self.servers)
         known = facts(self.store, self.rules.forbid) | {"누구인지 모름": self.graph.unclear}
         self.policy = Policy.load(self.store, known, self.llm)
-        self.toolbox = Toolbox(tools, approve, self.store.record, judge=self.policy.judge, hold=self.inbox.hold, tell=self.inbox.tell)
+        self.toolbox = Toolbox(tools, approve, self.store.record, judge=Grants(self.store, now).allow(self.policy.judge), hold=self.inbox.hold, tell=self.inbox.tell)
 
     def prompt_for(self, request: str) -> Callable[[str], dict]:
         """요청에 필요한 기억과 규칙을 골라, 단계마다 쓸 지시문을 만드는 함수를 돌려준다."""

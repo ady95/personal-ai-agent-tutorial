@@ -92,7 +92,7 @@ class Policy:
         found = self.facts[rule.fact](name, values) if rule.fact else ""
         if found is None or (rule.reads and not self.read(rule.reads, values)):
             return None
-        return Verdict(rule.then, ". ".join(filter(None, [rule.why.rstrip("."), found])) or rule.reads, rule.hours)
+        return Verdict(rule.then, ". ".join(filter(None, [rule.why.rstrip("."), found])) or rule.reads, rule.hours, bool(rule.reads))
 
     def count(self, name: str) -> int:
         return len(self.store.rows("SELECT id FROM actions WHERE tool = ? AND status = 'done' AND at LIKE ?", name, f"{self.clock().date()}%"))

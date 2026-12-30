@@ -3,6 +3,7 @@
 실행: uv run python -m agent.worker
 """
 
+import datetime as dt
 import threading
 import time
 
@@ -16,19 +17,24 @@ from agent.discover import EVERY as LOOK_EVERY
 from agent.discover import look_ahead
 from agent.heartbeat import EVERY, beat
 from agent.inbox import background
+from agent.messenger import Replies, listen
 from agent.plans import Plan, Step
 from agent.reactions import react
 from agent.recovery import Leases, recover, wait_time
 from agent.tasks import TaskArgs
-from agent.timing import soon, speak, weigh
+from agent.timing import next_chance, soon, speak, weigh
 from agent.works import carry_out
 
 REST = 2  # 할 일이 없을 때 쉬는 시간(초)
 
 
-def send(text: str) -> None:
-    """사용자에게 따로 말을 건다. 지금은 작업자의 화면에 띄운다."""
-    print(f"[알림 {now():%H:%M}] {text}", flush=True)
+def ask_away(desk: Desk, moment: dt.datetime) -> None:
+    """확인 요청을 메신저로 보낸다. 밤이나 일정 중이면 기다리되, 기다리다 기한을 넘기지는 않는다."""
+    events = desk.store.rows("SELECT * FROM events WHERE date BETWEEN ? AND ?", str(moment.date()), str(moment.date() + dt.timedelta(days=1)))
+    chance = next_chance(events, moment)
+    for ask in desk.inbox.unsent():
+        if (chance <= moment or ask["expires"] < chance.isoformat()) and desk.store.claim("asks", ask["id"], None, moment.isoformat(), column="sent"):
+            Replies(desk).show(ask)
 
 
 def take(desk: Desk, leases: Leases) -> dict | None:
@@ -48,7 +54,7 @@ def work(desk: Desk, task: dict) -> None:
         pause=lambda: bool(desk.inbox.asks(number)) or desk.tasks.get(number)["status"] == "취소",
     )
     if result.stop == "waiting":
-        desk.inbox.notify(f"'{task['title']}' 일을 하다가 확인이 필요해 기다리고 있습니다. /inbox 에서 답해 주세요.", "보통", soon(now()))
+        desk.inbox.notify(f"'{task['title']}' 일을 하다가 확인이 필요해 기다리고 있습니다. /inbox 에서도 답할 수 있습니다.")
     else:
         lines = [result.answer, *desk.inbox.answered(number)]
         desk.inbox.notify(f"'{task['title']}' {desk.tasks.get(number)['status']}\n" + "\n".join(lines))
@@ -90,11 +96,13 @@ def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
             desk.scheduler.run_due(moment, lambda row: start(desk, row))
             react(desk, moment, leases)
             desk.inbox.release(desk.toolbox)
+            desk.inbox.expire()
+            ask_away(desk, moment)
             if looked is None or moment - looked >= EVERY or moment < looked:
                 looked = moment
                 for key, text in beat(desk.store, moment).items():
                     desk.inbox.notify(text, **weigh(desk.store, key))
-            speak(desk.store, moment, send, desk.proposals.record())
+            speak(desk.store, moment, desk.messenger.send, desk.proposals.record())
         except Exception as error:  # 한 번 실패해도 시계는 멈추지 않는다.
             print(f"예약 실행 실패: {type(error).__name__}: {error}", flush=True)
 
@@ -115,6 +123,7 @@ def main() -> None:
     stop, leases = threading.Event(), Leases(desk.store)
     clock = threading.Thread(target=watch_clock, args=[desk, stop, leases])
     clock.start()
+    threading.Thread(target=listen, args=[desk, stop], daemon=True).start()
     looked = None
     try:
         while True:

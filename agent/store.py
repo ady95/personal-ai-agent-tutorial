@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     goal TEXT, start TEXT
 );
 CREATE TABLE IF NOT EXISTS asks (
-    id INTEGER PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, reason TEXT, status TEXT, who TEXT
+    id INTEGER PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, reason TEXT, status TEXT, who TEXT,
+    expires TEXT, snapshot TEXT, sent TEXT, note TEXT, once INTEGER
 );
 CREATE TABLE IF NOT EXISTS schedules (
     id INTEGER PRIMARY KEY, title TEXT, kind TEXT, request TEXT, at TEXT, days TEXT, next TEXT
@@ -73,12 +74,15 @@ END;
 CREATE TRIGGER IF NOT EXISTS event_changed AFTER UPDATE ON events BEGIN
     INSERT INTO queue (source, data, at, status) VALUES ('일정', NEW.id, strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), '대기');
 END;
+CREATE TABLE IF NOT EXISTS grants (
+    id INTEGER PRIMARY KEY, tool TEXT, why TEXT, task INTEGER, person TEXT, until TEXT, left INTEGER
+);
 CREATE TABLE IF NOT EXISTS gates (key TEXT PRIMARY KEY, weights BLOB);
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
 COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start"), "proposals": ("draft", "harm", "act_by"),
-           "asks": ("who",), "notices": ("harm", "act_by", "until", "kind")}
+           "asks": ("who", "expires", "snapshot", "sent", "note", "once"), "notices": ("harm", "act_by", "until", "kind")}
 
 
 class Store:
@@ -119,10 +123,10 @@ class Store:
         with self.lock, self.db:
             self.db.execute(f"UPDATE {table} SET {names} WHERE id = ?", [*row.values(), row_id])
 
-    def claim(self, table: str, row_id: int, old: str, new: str, column: str = "status") -> bool:
+    def claim(self, table: str, row_id: int, old: object, new: object, column: str = "status") -> bool:
         """값이 old일 때만 new로 바꾼다. 여럿이 동시에 시도해도 하나만 성공한다."""
         with self.lock, self.db:
-            sql = f"UPDATE {table} SET {column} = ? WHERE id = ? AND {column} = ?"
+            sql = f"UPDATE {table} SET {column} = ? WHERE id = ? AND {column} IS ?"
             return self.db.execute(sql, (new, row_id, old)).rowcount == 1
 
     def delete(self, table: str, row_id: int) -> None:

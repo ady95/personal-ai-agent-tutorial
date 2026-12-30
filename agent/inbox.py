@@ -1,8 +1,10 @@
 """알림함: 대화가 닫혀 있는 동안 생긴 확인 요청과 소식을 모아 둔다."""
 
 import json
-from datetime import datetime
 
+from agent.approvals import Grants, card, deadline, revise, snapshot
+from agent.clock import now
+from agent.llm import LLM
 from agent.store import Store
 from agent.tools import Decision, Request, Tool, Toolbox, Verdict
 
@@ -13,13 +15,14 @@ class Inbox:
     def __init__(self, store: Store):
         self.store = store
 
-    def ask(self, task: int, request: Request) -> None:
-        """실행하려던 도구와 입력값을 그대로 남긴다. 같은 요청은 한 번만 남긴다."""
+    def ask(self, task: int, request: Request, who: str = "비서") -> None:
+        """실행하려던 도구와 입력값, 그때의 상황과 기한을 남긴다. 같은 요청은 한 번만 남긴다."""
         arguments = json.dumps(request.arguments, ensure_ascii=False)
         same = "SELECT id FROM asks WHERE task = ? AND tool = ? AND arguments = ? AND status = '대기'"
         if not self.store.rows(same, task, request.tool, arguments):
             self.store.insert("asks", {
-                "task": task, "tool": request.tool, "arguments": arguments, "reason": request.reason, "status": "대기",
+                "task": task, "tool": request.tool, "arguments": arguments, "reason": request.reason, "status": "대기", "who": who, "once": int(request.once),
+                "expires": deadline(request.tool, request.arguments, now()), "snapshot": snapshot(self.store, request.tool, request.arguments),
             })
 
     def hold(self, request: Request, who: str, task: int = 0) -> None:
@@ -44,26 +47,81 @@ class Inbox:
 
     def asks(self, task: int | None = None) -> list[dict]:
         rows = self.store.rows("SELECT * FROM asks WHERE status = '대기' ORDER BY id")
-        return [row for row in rows if task in (None, row["task"])]
+        old = {"expires": "9999-12-31T00:00", "snapshot": ""}  # 이 기능이 없던 때에 남긴 요청
+        return [row | {key: value for key, value in old.items() if row[key] is None} for row in rows if task in (None, row["task"])]
 
     def answered(self, task: int) -> list[str]:
         """사용자가 답한 요청과 그 결과. 일을 마치고 보고할 때 덧붙인다."""
-        rows = self.store.rows("SELECT * FROM asks WHERE task = ? AND status IN ('승인', '거절') ORDER BY id", task)
-        return [f"{'승인받아 실행함' if row['status'] == '승인' else '승인받지 못해 하지 않음'}: {row['tool']} {row['arguments']}" for row in rows]
+        words = {"승인": "승인받아 실행함", "거절": "승인받지 못해 하지 않음", "만료": "답이 없어 하지 않음"}
+        rows = self.store.rows("SELECT * FROM asks WHERE task = ? AND status IN ('승인', '거절', '만료') ORDER BY id", task)
+        return [f"{words[row['status']]}: {row['tool']} {row['arguments']}" + (f" (이유: {row['note']})" if row["note"] else "") for row in rows]
 
-    def answer(self, ask: dict, yes: bool, tools: list[Tool]) -> str:
-        """승인하면 보관한 입력값 그대로 실행한다. 남은 확인이 없으면 작업을 다시 대기로 돌린다."""
+    def answer(self, ask: dict, yes: bool, tools: list[Tool], note: str = "", scope: str = "") -> str:
+        """승인하면 보여 준 입력값 그대로 실행한다. 늦었거나 그사이 상황이 바뀌었으면 실행하지 않는다."""
+        if yes and now().isoformat() > ask["expires"]:
+            self.expire()
+            return "기한이 지나 실행하지 않았습니다. 필요하면 다시 부탁해 주세요."
+        fresh = snapshot(self.store, ask["tool"], json.loads(ask["arguments"]))
+        if yes and fresh != ask["snapshot"]:
+            self.store.update("asks", ask["id"], {"snapshot": fresh, "sent": None})
+            return "그사이 일정이 바뀌어 실행하지 않았습니다. 지금 상황을 보고 다시 답해 주세요.\n" + card(self.store, ask | {"snapshot": fresh})
         if not self.store.claim("asks", ask["id"], "대기", "승인" if yes else "거절"):
             return "이미 답한 요청입니다."
-        output = Toolbox(tools, lambda request: yes, self.store.record, judge=lambda tool, args, who: Verdict(Decision.APPROVE, ask["reason"])).run(ask["tool"], ask["arguments"])
-        if not self.asks(ask["task"]):
-            self.store.claim("tasks", ask["task"], "막힘", "대기")
-        return output
+        self.store.update("asks", ask["id"], {"note": note})
+        output = Toolbox(tools, lambda request: yes, self.store.record, judge=lambda *_: Verdict(Decision.APPROVE, ask["reason"])).run(ask["tool"], ask["arguments"])
+        lines = [output if output.startswith("오류") else "실행했습니다." if yes else "하지 않았습니다."]
+        if yes and scope and (granted := Grants(self.store, now).add(ask, scope)):
+            lines.append(granted)
+            others = [row for row in self.asks(ask["task"]) if scope == "이 일" and row["sent"] and self.like(row, ask)]
+            if others and self.store.rows("SELECT id FROM asks WHERE task = ? AND status = '고침'", ask["task"]):
+                lines.append("이 일에서 고친 내용이 있으니, 먼저 보여 드린 요청은 하나씩 확인해 주세요.")  # 같은 잘못이 들어 있을 수 있다.
+                others = []
+            for other in others:
+                if Grants(self.store, now).use(other):  # 이미 보여 준 같은 종류의 요청도 함께 승인한다.
+                    lines.append(f"[확인 {other['id']}] {self.answer(other, True, tools)}")
+        self.resume(ask["task"])
+        return "\n".join(lines)
+
+    def like(self, one: dict, two: dict) -> bool:
+        return all(one[key] == two[key] for key in ("tool", "reason", "who")) and not one["once"]
+
+    def edit(self, ask: dict, words: str, llm: LLM, toolbox: Toolbox, today: str) -> str:
+        """사용자의 말대로 고쳐 새 요청으로 바꾼다. 고친 내용도 정책에 물어보고, 다시 승인받는다."""
+        tool = toolbox.tools[ask["tool"]]
+        values = revise(llm, tool, json.loads(ask["arguments"]), words, today)
+        verdict = toolbox.judge(tool, tool.args.model_validate(values), ask["who"])
+        if verdict.decision in (Decision.REFUSE, Decision.ASK, Decision.IGNORE):
+            return f"그렇게는 할 수 없습니다. ({verdict.why})"
+        if not self.store.claim("asks", ask["id"], "대기", "고침"):
+            return "이미 답한 요청입니다."
+        for task in self.store.rows("SELECT id, request FROM tasks WHERE id = ?", ask["task"]):  # 나중에 결과를 확인할 때 고친 뜻을 따르게 한다.
+            self.store.update("tasks", task["id"], {"request": f"{task['request']}\n(승인하면서 고친 것: {words})"})
+        self.ask(ask["task"], Request(tool.name, values, verdict.why or "고친 내용을 확인해 주세요.", verdict.once), ask["who"])
+        return "고쳤습니다. 새 내용을 확인해 주세요."
+
+    def expire(self) -> int:
+        """기한이 지난 요청을 닫는다. 답이 없는 것은 허락이 아니다."""
+        count = 0
+        for ask in self.asks():
+            if ask["expires"] < now().isoformat() and self.store.claim("asks", ask["id"], "대기", "만료"):
+                self.notify(f"답이 없어 하지 않았습니다.\n{card(self.store, ask)}")
+                self.resume(ask["task"])
+                count += 1
+        return count
+
+    def resume(self, task: int) -> None:
+        """남은 확인이 없으면 기다리던 작업을 다시 대기로 돌린다."""
+        if not self.asks(task):
+            self.store.claim("tasks", task, "막힘", "대기")
+
+    def unsent(self) -> list[dict]:
+        """아직 메신저로 보내지 않은 요청"""
+        return [ask for ask in self.asks() if not ask["sent"]]
 
     def notify(self, text: str, harm: str = "작음", act_by: str = "", until: str = "", kind: str = "소식") -> None:
         """소식을 남긴다. 바로 말을 걸지는 손해와 기한을 보고 timing이 정한다."""
         self.store.insert("notices", {
-            "at": datetime.now().isoformat(timespec="seconds"), "text": text, "harm": harm, "act_by": act_by, "until": until, "kind": kind,
+            "at": now().isoformat(timespec="seconds"), "text": text, "harm": harm, "act_by": act_by, "until": until, "kind": kind,
         })
 
     def tell(self, request: Request) -> None:
@@ -82,7 +140,7 @@ def background(toolbox: Toolbox, inbox: Inbox, task: int, why: str = "", who: st
     """사용자가 곁에 없을 때 쓰는 도구 상자. 확인이 필요하면 묻는 대신 알림함에 남긴다."""
 
     def approve(request: Request) -> bool:
-        inbox.ask(task, Request(request.tool, request.arguments, why or request.reason))
+        inbox.ask(task, Request(request.tool, request.arguments, why or request.reason, request.once), who)
         return False
 
-    return toolbox.copy(approve=approve, denied=WAITING, who=who, hold=lambda request, who: inbox.hold(request, who, task))
+    return toolbox.copy(judge=Grants(inbox.store, now).allow(toolbox.judge, task) if task else toolbox.judge, approve=approve, denied=WAITING, who=who, hold=lambda request, who: inbox.hold(request, who, task))

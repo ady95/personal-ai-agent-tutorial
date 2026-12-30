@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from dotenv import load_dotenv
 
+from agent.approvals import card
 from agent.checks import Watch
 from agent.clock import now, today, today_text
 from agent.context import read_request
@@ -60,10 +61,12 @@ def open_inbox(desk: Desk) -> None:
     """기다리는 확인 요청에 하나씩 답한다."""
     asks = desk.inbox.asks()
     for ask in asks:
-        title = desk.tasks.get(ask["task"])["title"] if ask["task"] else "밖에서 온 소식"
-        print(f"  [확인] {title}\n         {ask['tool']} {ask['arguments']}\n         {ask['reason']}")
-        yes = input("         실행할까요? (y/n) ").strip().lower() == "y"
-        print("         " + desk.inbox.answer(ask, yes, list(desk.toolbox.tools.values())))
+        print("  " + card(desk.store, ask).replace("\n", "\n         "))
+        words = input("         실행할까요? (y/n, 고치려면 고칠 내용을 적기) ").strip()
+        if words.lower() in ("y", "n", ""):
+            print("         " + desk.inbox.answer(ask, words.lower() == "y", list(desk.toolbox.tools.values())))
+        else:
+            print("         " + desk.inbox.edit(ask, words, desk.llm, desk.toolbox, today_text()) + " 다시 /inbox")
     if not asks:
         print("기다리는 요청이 없습니다.")
 
