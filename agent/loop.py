@@ -30,6 +30,7 @@ def run_agent(
     tools: Toolbox | list[Tool],
     limits: Limits | None = None,
     on_call: Callable[[str, str], None] = lambda name, arguments: None,
+    job: str = "일하기",
 ) -> Result:
     """답이 나오거나 제한에 걸릴 때까지 반복한다. 진행 내용은 messages에 쌓인다."""
     limits = limits or Limits()
@@ -46,7 +47,7 @@ def run_agent(
             return result
 
         # 1. 판단: 답할지, 어떤 도구를 쓸지 LLM이 정한다.
-        message, tokens = llm.decide(messages, toolbox.schemas())
+        message, tokens = llm.decide(messages, toolbox.schemas(), job)
         result.steps += 1
         result.tokens += tokens
         calls = [call.model_dump() for call in message.tool_calls or []]

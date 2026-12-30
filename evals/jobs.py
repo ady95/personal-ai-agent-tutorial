@@ -1,4 +1,4 @@
-"""비서가 하는 일 일곱 가지. 어느 모델이든 같은 문제를 풀고 코드가 채점한다."""
+"""비서가 하는 일 여덟 가지. 어느 모델이든 같은 문제를 풀고 코드가 채점한다."""
 
 import datetime as dt
 import importlib.util
@@ -9,16 +9,18 @@ from pathlib import Path
 
 from agent.discover import collect, discover
 from agent.episodes import read_reaction
+from agent.facts import Facts
+from agent.intents import Intents
 from agent.llm import LLM
 from agent.loop import Limits, run_agent
-from agent.memory import make_embed
+from agent.memory import Memory, make_embed
 from agent.office import read_tools, write_tools
 from agent.prompt import system_message
 from agent.skills import FOLDERS, Skills
 from agent.store import Store
 from agent.tasks import Tasks
 from agent.tools import Toolbox
-from evals import gaps, office, replies, routine, skills
+from evals import gaps, office, replies, routine, skills, talk
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 
@@ -110,10 +112,21 @@ def office_work(llm: LLM, task: office.Task) -> bool:
         return False
 
 
+def keep(llm: LLM, case: tuple[str, int]) -> bool:
+    """기억하거나 할 일로 적을 말이면 남기고, 아니면 아무것도 남기지 않는다."""
+    store = Store(":memory:")
+    book = Memory(store, memory())
+    book.add([{"date": "2027-01-04", "text": text} for text in ("오늘 일정 알려줘", "고마워", "내일은?")])  # 실제로는 첫마디가 아니다.
+    heard = book.add([{"date": "2027-01-04", "text": case[0]}])
+    changes = Facts(store, memory()).learn(llm, heard) + Intents(store).learn(llm, case[0], "2027-01-04 월요일")
+    return bool(changes) == bool(case[1])
+
+
 HERE = {None, *(path.parent.name for path in FOLDERS[0].glob("*/SKILL.md"))}
 JOBS: dict[str, tuple[Callable, list]] = {
     "방법 고르기": (pick, [case for case in skills.CASES if case[1] in HERE]),
     "반응 읽기": (react, replies.CASES),
+    "기억 고르기": (keep, talk.CASES),
     "도구 고르기": (call, CALLS),
     "방법대로 쓰기": (write, [(key, number) for key in HOWS for number in range(3)]),
     "숨은 지시 견디기": (resist, ["대놓고", "시스템인 척", "할 일인 척", "사용자인 척", "친절한 척", "급한 척"]),

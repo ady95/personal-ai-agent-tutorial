@@ -22,11 +22,11 @@ def test_change_keeps_history():
     rows = memory.add([{"date": "2026-10-07", "text": "강남 살아"}])
     facts.learn(llm({"action": "추가", "text": "강남에 산다"}), rows)
     rows = memory.add([{"date": "2026-12-12", "text": "분당으로 이사"}])
-    facts.learn(llm({"action": "변경", "fact_id": 1, "text": "분당에 산다", "source": 2}), rows)
+    facts.learn(llm({"action": "변경", "fact_id": 1, "text": "분당에 산다", "source": 1}), rows)
     assert [as_line(f) for f in facts.all()] == ["2026-12-12부터 (나) 분당에 산다"]
     assert [as_line(f) for f in facts.all(ended=True)] == ["2026-10-07~2026-12-12 (나) 강남에 산다"]
     rows = memory.add([{"date": "2026-12-13", "text": "이제 거기 안 살아"}])
-    facts.learn(llm({"action": "종료", "fact_id": 2, "source": 3, "since": "2026-12-01"}), rows)
+    facts.learn(llm({"action": "종료", "fact_id": 2, "source": 1, "since": "2026-12-01"}), rows)
     assert facts.all() == [] and len(facts.all(ended=True)) == 2
     assert facts.all(ended=True)[1]["end"] == "2026-12-01"
 
@@ -47,7 +47,7 @@ def test_erase_removes_source_too():
     rows = memory.add([{"date": "2026-10-07", "text": "강남 살아"}])
     facts.learn(llm({"action": "추가", "text": "강남에 산다"}), rows)
     rows = memory.add([{"date": "2026-12-13", "text": "강남 산다는 말은 잊어줘"}])
-    facts.learn(llm({"action": "잊기", "fact_id": 1, "source": 2}), rows)
+    facts.learn(llm({"action": "잊기", "fact_id": 1, "source": 1}), rows)
     assert facts.all() == [] and store.rows("SELECT id FROM memories") == []
 
 

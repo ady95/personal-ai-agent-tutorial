@@ -24,6 +24,7 @@ from agent.preferences import Preferences
 from agent.privacy import private
 from agent.prompt import system_message
 from agent.proposals import Proposals
+from agent.router import Router
 from agent.rules import Rules
 from agent.scheduler import Scheduler
 from agent.skills import Skills
@@ -35,6 +36,7 @@ from agent.tools import Request, Toolbox
 class Desk:
     def __init__(self, approve: Callable[[Request], bool] = lambda request: False):
         self.llm, self.store, embed = LLM.from_env(), Store(), make_embed()
+        self.llm.router = Router.load(self.llm.model)
         self.meter = self.llm.meter = Meter(self.store)
         self.graph = Graph(self.store)
         self.rules = Rules(self.graph)

@@ -260,6 +260,7 @@ def main() -> None:
             result = run_agent(
                 llm, messages, toolbox, Limits(max_steps=20, max_tokens=80_000) if goal else None,
                 on_call=lambda name, arguments: print(f"  [{name}] {arguments}"),
+                job="일하기" if goal or doing or duties else "간단한 답",  # 지킬 것이 많은 일은 싼 모델에 맡기지 않는다.
             )
             left = []
             if goal and result.stop == "done" and not (goal.blocked or goal.questions()):

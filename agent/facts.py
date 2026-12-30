@@ -61,10 +61,10 @@ class Facts:
     def learn(self, llm: LLM, rows: list[dict]) -> list[Change]:
         """새로 들은 말로 기억을 고친다. rows는 id, date, text를 가진다."""
         known = "\n".join(f"{f['id']}. ({f['who']}, {f['kind']}) {f['text']}" for f in self.all())
-        heard = "\n".join(f"{row['id']}. {row['date']} {row['text']}" for row in rows)
+        sources = dict(enumerate(rows, 1))  # 저장된 번호 대신 1번부터 보여 준다. 싼 모델은 뜬금없는 번호를 잘 옮기지 못한다.
+        heard = "\n".join(f"{number}. {row['date']} {row['text']}" for number, row in sources.items())
         content = f"[이미 있는 기억]\n{known or '없음'}\n\n[새로 들은 말]\n{heard}"
         messages = [{"role": "system", "content": GUIDE}, {"role": "user", "content": content}]
-        sources = {row["id"]: row for row in rows}
         return [c for c in llm.parse(messages, Changes).changes if self.apply(c, sources)]
 
     def apply(self, change: Change, sources: dict[int, dict]) -> bool:

@@ -46,7 +46,7 @@ def test_plan_is_repaired_with_the_reason():
 def test_steps_run_after_what_they_wait_for_and_stop_on_failure():
     order = []
 
-    def decide(messages, tools):
+    def decide(messages, tools, job=""):
         order.append(messages[-1]["content"])
         content = "" if messages[-1]["content"] == "일 2" else "끝"
         return NS(content=content, tool_calls=None), 1

@@ -22,7 +22,7 @@ class FakeLLM:
     def __init__(self, *decisions):
         self.decisions = list(decisions)
 
-    def decide(self, messages, tools=None):
+    def decide(self, messages, tools=None, job=""):
         item = self.decisions.pop(0) if len(self.decisions) > 1 else self.decisions[0]
         if isinstance(item, Call):
             return NS(content=None, tool_calls=[item]), 100

@@ -1,0 +1,13 @@
+{
+  "일": {
+    "요청 읽기": "gpt-6-luna",
+    "기억 고르기": "gpt-6-luna",
+    "할 일 고르기": "gpt-6-luna",
+    "반응 읽기": "gpt-6-luna",
+    "간단한 답": "gpt-6-luna"
+  },
+  "위로": {
+    "gpt-6-luna": "gpt-6.1-terra",
+    "gpt-6.1-terra": "gpt-6.2-sol"
+  }
+}

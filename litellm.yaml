@@ -1,0 +1,17 @@
+# LiteLLM 중계 서버의 설정. 비서는 회사가 달라도 OPENAI_BASE_URL 하나만 안다.
+model_list:
+  - model_name: gpt-6-luna
+    litellm_params: {model: openai/gpt-6-luna, api_key: os.environ/OPENAI_API_KEY}
+  - model_name: gpt-6.1-terra
+    litellm_params: {model: openai/gpt-6.1-terra, api_key: os.environ/OPENAI_API_KEY}
+  - model_name: gpt-6.2-sol
+    litellm_params: {model: openai/gpt-6.2-sol, api_key: os.environ/OPENAI_API_KEY}
+  # 다른 회사의 모델을 더하는 예
+  # - model_name: claude
+  #   litellm_params: {model: anthropic/모델이름, api_key: os.environ/ANTHROPIC_API_KEY}
+
+router_settings:
+  num_retries: 1
+  fallbacks:
+    - gpt-6-luna: [gpt-6.1-terra]
+    - gpt-6.1-terra: [gpt-6.2-sol]

@@ -4,12 +4,14 @@ import os
 import time
 from collections.abc import Callable, Iterator
 
-from openai import BadRequestError, OpenAI
+from openai import APIConnectionError, BadRequestError, InternalServerError, NotFoundError, OpenAI, RateLimitError
 from pydantic import BaseModel, ValidationError
 
 from agent.privacy import Mask
+from agent.router import Router
 
 Message = dict
+DOWN = (APIConnectionError, InternalServerError, NotFoundError, RateLimitError)  # 모델이나 서버의 사정
 
 
 class LLMError(RuntimeError):
@@ -29,7 +31,8 @@ class LLM:
     def __init__(self, client: OpenAI, model: str):
         self.client = client
         self.model = model
-        self.schema_supported = True
+        self.router = Router(model)
+        self.plain: set[str] = set()  # 형식을 요청해도 지키지 않는 모델
         self.mask = Mask()
         self.meter: Callable[[str, str, object, float], None] = lambda model, job, usage, seconds: None
 
@@ -46,14 +49,21 @@ class LLM:
         )
         return cls(client, model)
 
-    def _create(self, messages: list[Message], job: str = "일하기", **options):
+    def _create(self, messages: list[Message], job: str = "일하기", models: list[str] | None = None, **options):
         """모든 요청이 지나는 곳. 전화번호 같은 값은 가려서 보내고, 답을 받으면 되돌린다."""
-        begin = time.perf_counter()
-        response = self.client.chat.completions.create(
-            model=self.model, messages=self.mask.hide_messages(messages), **options
-        )
+        models = models or self.router.chain(job)
+        for model in models:
+            begin = time.perf_counter()
+            try:
+                response = self.client.chat.completions.create(model=model, messages=self.mask.hide_messages(messages), **options)
+                break
+            except DOWN as error:  # 답을 받지 못했을 때만 다른 모델에 묻는다. 잘못된 요청은 어디에 보내도 틀린다.
+                if isinstance(error, NotFoundError):
+                    self.router.missing.add(model)
+                if model == models[-1]:
+                    raise
         if getattr(response, "usage", None):
-            self.meter(self.model, job, response.usage, time.perf_counter() - begin)
+            self.meter(model, job, response.usage, time.perf_counter() - begin)
         for choice in getattr(response, "choices", None) or []:
             choice.message.content = self.mask.show(choice.message.content or "") or None
             for call in choice.message.tool_calls or []:
@@ -78,26 +88,32 @@ class LLM:
         if held:
             yield self.mask.show(held)
 
-    def decide(self, messages: list[Message], tools: list[dict] | None = None):
+    def decide(self, messages: list[Message], tools: list[dict] | None = None, job: str = "일하기"):
         """답하거나 도구를 고르게 한다. 응답 메시지와 사용한 토큰 수를 돌려준다."""
-        response = self._create(messages, **({"tools": tools} if tools else {}))
+        response = self._create(messages, job=job, **({"tools": tools} if tools else {}))
         tokens = response.usage.total_tokens if response.usage else 0
         return response.choices[0].message, tokens
 
     def parse[T: BaseModel](self, messages: list[Message], schema: type[T]) -> T:
-        """답을 정해진 형식의 객체로 받는다. 형식은 서버가 아니라 여기서 보장한다."""
-        messages = describe_fields(messages, schema)
-        if self.schema_supported:
+        """답을 정해진 형식의 객체로 받는다. 형식이 끝내 어긋나면 위의 모델에 맡긴다."""
+        messages, models = describe_fields(messages, schema), self.router.chain(schema.__name__)
+        for place, model in enumerate(models):
             try:
-                return schema.model_validate_json(self.ask_schema(messages, schema))
-            except (BadRequestError, ValidationError):
-                self.schema_supported = False  # 다음부터는 바로 도구 호출을 쓴다.
-        try:
-            return schema.model_validate_json(self.ask_tool(messages, schema))
-        except ValidationError as error:
-            raise LLMError(f"정해진 형식의 답을 받지 못했습니다: {error}") from error
+                return self.parse_with(messages, schema, models[place:])
+            except ValidationError as error:
+                if model == models[-1]:
+                    raise LLMError(f"정해진 형식의 답을 받지 못했습니다: {error}") from error
 
-    def ask_schema(self, messages: list[Message], schema: type[BaseModel]) -> str:
+    def parse_with[T: BaseModel](self, messages: list[Message], schema: type[T], models: list[str]) -> T:
+        """형식은 서버가 아니라 여기서 보장한다."""
+        if models[0] not in self.plain:
+            try:
+                return schema.model_validate_json(self.ask_schema(messages, schema, models))
+            except (BadRequestError, ValidationError):
+                self.plain.add(models[0])  # 이 모델에는 다음부터 바로 도구 호출을 쓴다.
+        return schema.model_validate_json(self.ask_tool(messages, schema, models))
+
+    def ask_schema(self, messages: list[Message], schema: type[BaseModel], models: list[str]) -> str:
         """방법 1: response_format으로 형식을 요청한다."""
         json_schema = {
             "name": schema.__name__,
@@ -105,11 +121,11 @@ class LLM:
             "schema": schema.model_json_schema(),
         }
         response = self._create(
-            messages, job=schema.__name__, response_format={"type": "json_schema", "json_schema": json_schema}
+            messages, job=schema.__name__, models=models, response_format={"type": "json_schema", "json_schema": json_schema}
         )
         return response.choices[0].message.content or ""
 
-    def ask_tool(self, messages: list[Message], schema: type[BaseModel]) -> str:
+    def ask_tool(self, messages: list[Message], schema: type[BaseModel], models: list[str]) -> str:
         """방법 2: 형식을 인자로 받는 도구를 부르게 한다."""
         function = {
             "name": schema.__name__,
@@ -117,7 +133,7 @@ class LLM:
             "parameters": schema.model_json_schema(),
         }
         response = self._create(
-            messages, job=schema.__name__,
+            messages, job=schema.__name__, models=models,
             tools=[{"type": "function", "function": function}],
             tool_choice={"type": "function", "function": {"name": schema.__name__}},
         )
