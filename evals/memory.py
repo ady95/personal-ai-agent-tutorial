@@ -38,10 +38,11 @@ def ask(llm: LLM, records: str, question: str) -> tuple[str, int]:
 
 
 def evaluate(
-    llm: LLM, name: str, recall: Callable[[str], str], repeat: int = 1, show: bool = False
+    llm: LLM, name: str, recall: Callable[[str], str], repeat: int = 1, show: bool = False,
+    questions: str = "questions.jsonl",
 ) -> None:
     """recall(질문)이 돌려준 기록만 보고 답하게 한 뒤 유형별로 채점한다."""
-    items = load("questions.jsonl") * repeat
+    items = load(questions) * repeat
 
     def solve(item: dict) -> tuple[str, str, int, float]:
         begin = time.perf_counter()

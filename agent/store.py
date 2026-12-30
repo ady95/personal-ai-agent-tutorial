@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS turns (
 CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, date TEXT, text TEXT, vector BLOB);
 CREATE TABLE IF NOT EXISTS facts (
     id INTEGER PRIMARY KEY, who TEXT, kind TEXT, text TEXT, date TEXT, used TEXT,
-    source INTEGER, vector BLOB, start TEXT, end TEXT
+    source INTEGER, vector BLOB, start TEXT, end TEXT, linked TEXT
 );
 CREATE TABLE IF NOT EXISTS intents (
     id INTEGER PRIMARY KEY, text TEXT, person TEXT, event TEXT, date TEXT, created TEXT, status TEXT
@@ -30,10 +30,14 @@ CREATE TABLE IF NOT EXISTS intents (
 CREATE TABLE IF NOT EXISTS signals (
     id INTEGER PRIMARY KEY, topic TEXT, value TEXT, kind TEXT, liked INTEGER, date TEXT, source INTEGER
 );
+CREATE TABLE IF NOT EXISTS entities (id INTEGER PRIMARY KEY, name TEXT, kind TEXT, names TEXT);
+CREATE TABLE IF NOT EXISTS links (
+    id INTEGER PRIMARY KEY, fact INTEGER, src INTEGER, relation TEXT, dst INTEGER
+);
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
-COLUMNS = {"facts": ("start", "end")}
+COLUMNS = {"facts": ("start", "end", "linked")}
 
 
 class Store:

@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from agent.clock import today, today_text
 from agent.context import ContextBuilder
 from agent.facts import Facts, as_line
+from agent.graph import Graph
 from agent.intents import Intents
 from agent.llm import LLM
 from agent.loop import run_agent
@@ -61,12 +62,13 @@ def main() -> None:
     toolbox = Toolbox(tools, ask_user, store.record)
     session, embed = Session(store), make_embed()
     memory, facts = Memory(store, embed), Facts(store, embed)
-    builder, context = ContextBuilder(llm, memory, facts), ""
+    graph = Graph(store)
+    builder, context = ContextBuilder(llm, memory, facts, graph=graph), ""
     intents, reminded = Intents(store), ""
     preferences = Preferences(store)
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 끝내기 /quit")
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
 
@@ -97,6 +99,18 @@ def main() -> None:
         if question == "/profile":
             print("\n".join(preferences.lines(str(today()))) or "아직 알아낸 취향이 없습니다.")
             continue
+        if question.startswith("/graph "):
+            print("\n".join(graph.show(question)) or "그런 대상을 알지 못합니다.")
+            continue
+        if question.startswith("/same "):
+            numbers = [int(word) for word in question.split()[1:] if word.isdigit()]
+            known = {entity["id"] for entity in graph.entities()} - {1}
+            if len(set(numbers)) == 2 and set(numbers) <= known:
+                graph.merge(*numbers)
+                print("하나로 합쳤습니다.")
+            else:
+                print("합칠 대상의 번호 두 개를 적어 주세요.")
+            continue
         if question.startswith("/forget "):
             number = question.split()[1]
             if number.isdigit():
@@ -120,6 +134,9 @@ def main() -> None:
         session.add(messages[before:])
         for change in facts.learn(llm, memory.add([{"date": str(today()), "text": question}])):
             print(f"  [기억 {change.action}] {change.text or change.fact_id}")
+        names = {entity["id"]: entity["name"] for entity in graph.entities()}
+        for doubt in graph.learn(llm):  # 새로 기억한 사실이 있을 때만 LLM을 부른다.
+            print(f"  [확인] '{names[doubt['old']]}'와 같은 대상인가요? 맞으면 /same {doubt['old']} {doubt['new']}")
         for change in intents.learn(llm, question, today_text()):
             print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
         if session.compact(llm):

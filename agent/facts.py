@@ -11,7 +11,7 @@ from agent.memory import Embed
 from agent.store import Store
 
 GUIDE = """사용자의 말에서 개인비서가 오래 기억할 내용만 골라 기억을 고친다.
-- 기억할 것: 사는 곳, 가족, 건강, 직업, 취향, 습관, 가진 물건, 인물 정보, 중요한 사건
+- 기억할 것: 사는 곳, 가족, 건강, 직업, 취향, 습관, 가진 물건, 인물 정보, 중요한 사건, 회사와 프로젝트의 관계, 날짜가 정해진 약속
 - 버릴 것: 날씨, 기분, 끼니, 결론 없는 회의처럼 지나가는 말. 누구를 처음 만나거나, 선물하거나, 여행한 일은 버리지 않는다.
 - 이미 있는 기억과 같은 내용이면 아무것도 하지 않는다.
 - 이미 있는 기억이 새 내용으로 바뀌었으면 추가하지 말고 변경한다.
@@ -111,6 +111,8 @@ class Facts:
         """사실과 그 근거가 된 말을 함께 지운다. 원본이 남으면 검색으로 되살아난다."""
         for row in self.store.rows("SELECT source FROM facts WHERE id = ?", fact_id):
             self.store.delete("memories", row["source"])
+        for link in self.store.rows("SELECT id FROM links WHERE fact = ?", fact_id):
+            self.store.delete("links", link["id"])
         self.store.delete("facts", fact_id)
 
     def forget(self, today: str, days: int = 180) -> int:

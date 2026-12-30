@@ -1,11 +1,12 @@
 """Context Builder: 지금 일에 필요한 기억만 골라, 정해진 토큰 안에서 지시문에 담는다."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent.facts import Facts, as_line
+from agent.graph import Graph
 from agent.llm import LLM
 from agent.memory import Memory
 
@@ -64,6 +65,13 @@ def rank(section: str, rows: list[dict], queries: np.ndarray, text) -> list[Item
     ]
 
 
+def closer(items: list[Item], near: dict[int, int]) -> list[Item]:
+    """관계로 이어진 사실의 순위를 올린다. 가까운 관계부터, 같은 거리면 뜻이 가까운 것부터."""
+    linked = sorted((i for i in items if i.row["id"] in near), key=lambda i: (near[i.row["id"]], -i.score))
+    ranks = {item.row["id"]: position // 2 for position, item in enumerate(linked)}
+    return [replace(item, rank=min(item.rank, ranks.get(item.row["id"], item.rank))) for item in items]
+
+
 def pack(items: list[Item], budget: int) -> list[Item]:
     """찾아볼 것마다 1위를 먼저 담고, 다음에 2위를 담는다. 넘치면 멈춘다."""
     chosen, used, sources = [], 0, set()
@@ -90,14 +98,24 @@ def render(items: list[Item]) -> str:
 
 
 class ContextBuilder:
-    def __init__(self, llm: LLM, memory: Memory, facts: Facts, budget: int = BUDGET):
-        self.llm, self.memory, self.facts, self.budget = llm, memory, facts, budget
+    def __init__(
+        self, llm: LLM, memory: Memory, facts: Facts, budget: int = BUDGET, graph: Graph | None = None
+    ):
+        self.llm, self.memory, self.facts, self.budget, self.graph = llm, memory, facts, budget, graph
 
     def choose(self, request: str, needs: list[str], budget: int | None = None) -> list[Item]:
         queries = self.memory.embed([request, *needs])
         said = self.memory.store.rows("SELECT id, date, text, vector FROM memories")
-        items = rank("now", self.facts.all(), queries, as_line)
-        items += rank("past", self.facts.all(ended=True), queries, as_line)
+        labels = self.graph.labels() if self.graph else {}
+
+        def line(fact: dict) -> str:  # 같은 사람인 줄 LLM도 알 수 있게 다른 이름을 함께 적는다.
+            return as_line(fact | {"who": labels.get(fact["who"], fact["who"])})
+
+        items = rank("now", self.facts.all(), queries, line)
+        items += rank("past", self.facts.all(ended=True), queries, line)
+        if self.graph:
+            hits = {item.row["id"] for item in items if item.section == "now" and item.rank == 0}
+            items = closer(items, self.graph.near(" ".join([request, *needs]), hits))
         items += rank("said", said, queries, lambda row: f"{row['date']} {row['text']}")
         return pack(items, budget or self.budget)
 
