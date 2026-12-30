@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from agent.clock import today
+from agent.goals import Goal
 from agent.loop import Result
 from agent.plans import Plan
 from agent.store import Store
@@ -128,13 +129,14 @@ class Tasks:
         rows = self.store.rows(f"SELECT id FROM tasks WHERE status IN {OPEN} ORDER BY id")
         return [self.get(row["id"]) for row in rows]
 
-    def add(self, args: TaskArgs, plan: Plan | None = None, request: str = "") -> int:
+    def add(self, args: TaskArgs, plan: Plan | None = None, request: str = "", goal: Goal | None = None) -> int:
         for number in args.after:
             self.get(number)
         return self.store.insert("tasks", {
             "title": args.title, "due": str(args.due) if args.due else None, "importance": args.importance,
             "minutes": args.minutes, "after": json.dumps(args.after), "status": "대기", "note": "",
             "plan": plan.model_dump_json() if plan else None, "request": request, "results": "{}",
+            "goal": goal.model_dump_json() if goal else None,
         })
 
     def change(self, args: ChangeArgs) -> dict:

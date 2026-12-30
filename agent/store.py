@@ -37,12 +37,13 @@ CREATE TABLE IF NOT EXISTS links (
 );
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY, title TEXT, due TEXT, importance INTEGER, minutes INTEGER, after TEXT,
-    status TEXT, note TEXT, request TEXT, plan TEXT, results TEXT
+    status TEXT, note TEXT, request TEXT, plan TEXT, results TEXT,
+    goal TEXT, start TEXT
 );
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
-COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value")}
+COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start")}
 
 
 class Store:
