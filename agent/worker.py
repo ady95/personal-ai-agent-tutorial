@@ -11,6 +11,8 @@ from dotenv import load_dotenv
 from agent.briefing import brief
 from agent.clock import now, today
 from agent.desk import Desk
+from agent.discover import EVERY as LOOK_EVERY
+from agent.discover import look_ahead
 from agent.heartbeat import EVERY, beat
 from agent.inbox import background
 from agent.plans import Plan, Step
@@ -88,6 +90,15 @@ def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
             print(f"예약 실행 실패: {type(error).__name__}: {error}", flush=True)
 
 
+def look_ahead_safely(desk: Desk) -> None:
+    """맡은 일이 없을 때 앞일을 살핀다. 실패하면 다음 차례에 다시 한다."""
+    try:
+        if count := look_ahead(desk, now()):
+            print(f"먼저 꺼낼 말 {count}개를 찾았습니다.", flush=True)
+    except Exception as error:
+        print(f"앞일을 살피지 못했습니다: {type(error).__name__}: {error}", flush=True)
+
+
 def main() -> None:
     load_dotenv()
     desk = Desk()
@@ -95,12 +106,16 @@ def main() -> None:
     stop, leases = threading.Event(), Leases(desk.store)
     clock = threading.Thread(target=watch_clock, args=[desk, stop, leases])
     clock.start()
+    looked = None
     try:
         while True:
             if task := take(desk, leases):
                 print(f"{task['id']}번을 시작합니다: {task['title']}", flush=True)
                 work_safely(desk, task, leases)
                 print(f"{task['id']}번: {desk.tasks.get(task['id'])['status']}", flush=True)
+            elif looked is None or time.monotonic() - looked >= LOOK_EVERY.total_seconds():
+                look_ahead_safely(desk)
+                looked = time.monotonic()
             else:
                 time.sleep(REST)
     except KeyboardInterrupt:

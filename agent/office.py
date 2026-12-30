@@ -15,6 +15,7 @@ WEEKDAYS = "월화수목금토일"
 # JSON 스키마의 time 형식은 시간대까지 요구하므로 HH:MM 규칙을 직접 정한다.
 Clock = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 AUTO_DAYS = 90  # 이보다 먼 일정은 사용자에게 확인한다.
+BLANK = "[확인 필요"  # 초안에서 모르는 곳을 비워 둔 표시. 이대로는 보내지 않는다.
 
 
 class DateArgs(Args):
@@ -117,6 +118,8 @@ def write_tools(store: Store, forbid: Callable[[AddArgs], list[str]] = lambda ar
         return store.rows("SELECT * FROM events WHERE id = ?", args.event_id)[0]
 
     def send_message(args: MessageArgs) -> dict:
+        if BLANK in args.text:
+            raise ValueError("채우지 않은 곳이 있어 보내지 않았습니다. 사용자에게 물어 채운다.")
         return {"id": store.insert("messages", args.model_dump()), "status": "보냄"}
 
     return [

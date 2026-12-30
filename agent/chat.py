@@ -16,6 +16,7 @@ from agent.goals import Goal, read_goal
 from agent.intents import Intents
 from agent.llm import LLM
 from agent.loop import Limits, Result, run_agent
+from agent.office import BLANK
 from agent.plans import make_plan
 from agent.prompt import system_message
 from agent.session import Session
@@ -48,7 +49,10 @@ def show_news(desk: Desk) -> None:
     for row in desk.inbox.news():
         print(f"  [소식 {row['at'][11:16]}] " + row["text"].replace("\n", "\n         "))
     for row in desk.proposals.fresh(now()):
-        print(f"  [제안 {row['id']}] {row['text']}\n         근거: {row['why']}\n         받아들이기 /yes {row['id']}, 필요 없음 /no {row['id']}")
+        print(f"  [제안 {row['id']}] {row['text']}\n         근거: {row['why']}")
+        if row["action"]:
+            print(f"         받아들이면: {row['action']}")
+        print(f"         받아들이기 /yes {row['id']}, 필요 없음 /no {row['id']}" + (f", 써 둔 초안 보기 /draft {row['id']} (채울 곳 {row['draft'].count(BLANK)}개)" if row["draft"] else ""))
 
 
 def open_inbox(desk: Desk) -> None:
@@ -94,6 +98,13 @@ def main() -> None:
                 continue
             question = row["action"]  # 받아들인 제안은 사용자가 직접 부탁한 것과 똑같이 처리한다.
             print(f"  [부탁] {question}")
+            if row["draft"]:
+                question += f"\n\n[미리 써 둔 초안]\n{row['draft']}"
+        if question.startswith("/draft "):
+            number = question.split()[1]
+            rows = store.rows("SELECT draft FROM proposals WHERE id = ?", number)
+            print(rows[0]["draft"] if rows and rows[0]["draft"] else "써 둔 초안이 없습니다.")
+            continue
         if question == "/log":
             for row in store.rows("SELECT * FROM actions ORDER BY id DESC LIMIT 10")[::-1]:
                 print(f"{row['at']} [{row['status']}] {row['tool']} {row['arguments']}")

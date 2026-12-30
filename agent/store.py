@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS schedules (
 CREATE TABLE IF NOT EXISTS told (key TEXT PRIMARY KEY, at TEXT);
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY, at TEXT, text TEXT, seen INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS proposals (
-    id INTEGER PRIMARY KEY, key TEXT UNIQUE, kind TEXT, text TEXT, why TEXT, action TEXT, until TEXT, at TEXT, status TEXT
+    id INTEGER PRIMARY KEY, key TEXT UNIQUE, kind TEXT, text TEXT, why TEXT, action TEXT, until TEXT, at TEXT, status TEXT, draft TEXT
 );
 CREATE TABLE IF NOT EXISTS leases (name TEXT PRIMARY KEY, until TEXT, tries INTEGER);
 CREATE TABLE IF NOT EXISTS effects (
@@ -67,7 +67,7 @@ END;
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
-COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start")}
+COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start"), "proposals": ("draft",)}
 
 
 class Store:

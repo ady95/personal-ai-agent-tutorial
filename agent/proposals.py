@@ -14,6 +14,7 @@ class Proposal:
     why: str  # 근거. 사용자가 맞는지 확인할 수 있어야 한다.
     action: str = ""  # 받아들이면 비서가 할 일. 알리기만 하면 되면 비운다.
     until: str = ""  # 이 시각이 지나면 쓸모없는 제안이다.
+    draft: str = ""  # 미리 써 둔 초안
 
 
 class Proposals:
