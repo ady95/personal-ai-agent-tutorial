@@ -13,6 +13,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from agent.chat import system_message
+from agent.context import ContextBuilder, render
 from agent.facts import Facts
 from agent.intents import Intents
 from agent.llm import LLM
@@ -47,8 +48,8 @@ def run(llm: LLM, embed, future: bool) -> dict[date, str]:
 
     def answer(job: tuple[date, list[str]]) -> str:
         day, due = job
-        found = facts.search(ASK, 10), facts.search(ASK, 5, ended=True), memory.search(ASK, 5)
-        messages = [system_message(*found, due, day), {"role": "user", "content": ASK}]
+        context = render(ContextBuilder(llm, memory, facts).choose(ASK, []))
+        messages = [system_message(context, due=due, day=day), {"role": "user", "content": ASK}]
         return run_agent(llm, messages, read_tools(store)).answer
 
     jobs = [(day, intents.due(str(day))) for day in DAYS]

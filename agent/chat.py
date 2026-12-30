@@ -8,6 +8,7 @@ from datetime import date
 from dotenv import load_dotenv
 
 from agent.clock import today, today_text
+from agent.context import ContextBuilder
 from agent.facts import Facts, as_line
 from agent.intents import Intents
 from agent.llm import LLM
@@ -32,18 +33,14 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 
 
 def system_message(
-    facts: list[dict] = (), past: list[dict] = (), memories: list[dict] = (),
-    due: list[str] = (), day: date | None = None, likes: list[str] = (),
+    context: str = "", likes: list[str] = (), due: list[str] = (), day: date | None = None
 ) -> dict:
+    """늘 같은 지시를 앞에, 질문마다 달라지는 내용을 뒤에 둔다."""
     content = SYSTEM_PROMPT.format(today=today_text(day))
-    for title, rows in (("지금의 사실", facts), ("지금은 아닌 예전 사실", past)):
-        if rows:
-            content += f"\n\n[{title}]\n" + "\n".join(f"- {as_line(row)}" for row in rows)
     if likes:
         content += "\n\n[행동으로 추정한 취향. 직접 말한 사실과 다르면 사실을 따른다]\n" + "\n".join(f"- {line}" for line in likes)
-    if memories:
-        lines = "\n".join(f"- {row['date']} {row['text']}" for row in memories)
-        content += f"\n\n[예전에 사용자가 한 말. 지금은 다를 수 있다]\n{lines}"
+    if context:
+        content += f"\n\n{context}"
     if due:
         content += "\n\n[지금 떠올릴 일. 사용자가 묻지 않아도 답 끝에 짧게 알려 준다]\n"
         content += "\n".join(f"- {line}" for line in due)
@@ -64,11 +61,12 @@ def main() -> None:
     toolbox = Toolbox(tools, ask_user, store.record)
     session, embed = Session(store), make_embed()
     memory, facts = Memory(store, embed), Facts(store, embed)
+    builder, context = ContextBuilder(llm, memory, facts), ""
     intents, reminded = Intents(store), ""
     preferences = Preferences(store)
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 끝내기 /quit")
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
 
@@ -93,6 +91,9 @@ def main() -> None:
             for fact in facts.all() + facts.all(ended=True):
                 print(f"{fact['id']}. {as_line(fact)}")
             continue
+        if question == "/context":
+            print(context or "아직 고른 기억이 없습니다.")
+            continue
         if question == "/profile":
             print("\n".join(preferences.lines(str(today()))) or "아직 알아낸 취향이 없습니다.")
             continue
@@ -102,14 +103,12 @@ def main() -> None:
                 facts.erase(int(number))
             print("잊었습니다." if number.isdigit() else "기억의 번호를 적어 주세요.")
             continue
-        found = [
-            facts.search(question, 10, str(today())), facts.search(question, 5, ended=True),
-            memory.search(question, 5),
-        ]
+        context, due = builder.build(question, str(today())), []
         if reminded != str(today()):  # 하루에 한 번, 그날의 첫 대화에서 떠올린다.
-            found.append(intents.due(str(today())))
+            due = intents.due(str(today()))
             reminded = str(today())
-        messages = session.prompt(system_message(*found, likes=preferences.lines(str(today())))) + [{"role": "user", "content": question}]
+        system = system_message(context, preferences.lines(str(today())), due)
+        messages = session.prompt(system) + [{"role": "user", "content": question}]
         before = len(messages) - 1
         result = run_agent(
             llm, messages, toolbox, on_call=lambda name, arguments: print(f"  [{name}] {arguments}")
