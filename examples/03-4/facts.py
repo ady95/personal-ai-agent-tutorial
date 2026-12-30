@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
 
-from agent.facts import Facts
+from agent.facts import Facts, as_line
 from agent.llm import LLM
 from agent.memory import Memory, make_embed
 from agent.store import Store
@@ -26,7 +26,7 @@ def build(llm: LLM, embed, diary: list[dict]) -> tuple[Facts, int]:
 
 
 def as_text(rows: list[dict]) -> str:
-    return "\n".join(f"{row['date']} ({row['who']}) {row['text']}" for row in rows)
+    return "\n".join(as_line(row) for row in rows)
 
 
 if __name__ == "__main__":

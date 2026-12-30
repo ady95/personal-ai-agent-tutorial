@@ -6,7 +6,7 @@
 from dotenv import load_dotenv
 
 from agent.clock import today, today_text
-from agent.facts import Facts
+from agent.facts import Facts, as_line
 from agent.llm import LLM
 from agent.loop import run_agent
 from agent.mcp_client import connect_all, load_tools
@@ -27,11 +27,13 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 오늘은 {today}이다."""
 
 
-def system_message(facts: list[dict] = (), memories: list[dict] = ()) -> dict:
+def system_message(
+    facts: list[dict] = (), past: list[dict] = (), memories: list[dict] = ()
+) -> dict:
     content = SYSTEM_PROMPT.format(today=today_text())
-    if facts:
-        lines = "\n".join(f"- {row['date']} ({row['who']}) {row['text']}" for row in facts)
-        content += f"\n\n[기억하고 있는 사실]\n{lines}"
+    for title, rows in (("지금의 사실", facts), ("지금은 아닌 예전 사실", past)):
+        if rows:
+            content += f"\n\n[{title}]\n" + "\n".join(f"- {as_line(row)}" for row in rows)
     if memories:
         lines = "\n".join(f"- {row['date']} {row['text']}" for row in memories)
         content += f"\n\n[예전에 사용자가 한 말. 지금은 다를 수 있다]\n{lines}"
@@ -75,8 +77,8 @@ def main() -> None:
             print("새 대화를 시작합니다.")
             continue
         if question == "/memory":
-            for fact in facts.all():
-                print(f"{fact['id']}. {fact['date']} ({fact['who']}, {fact['kind']}) {fact['text']}")
+            for fact in facts.all() + facts.all(ended=True):
+                print(f"{fact['id']}. {as_line(fact)}")
             continue
         if question.startswith("/forget "):
             number = question.split()[1]
@@ -84,7 +86,10 @@ def main() -> None:
                 facts.erase(int(number))
             print("잊었습니다." if number.isdigit() else "기억의 번호를 적어 주세요.")
             continue
-        found = facts.search(question, 10, str(today())), memory.search(question, 5)
+        found = [
+            facts.search(question, 10, str(today())), facts.search(question, 5, ended=True),
+            memory.search(question, 5),
+        ]
         messages = session.prompt(system_message(*found)) + [{"role": "user", "content": question}]
         before = len(messages) - 1
         result = run_agent(

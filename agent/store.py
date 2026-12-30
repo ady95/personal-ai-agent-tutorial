@@ -22,9 +22,11 @@ CREATE TABLE IF NOT EXISTS turns (
 CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, date TEXT, text TEXT, vector BLOB);
 CREATE TABLE IF NOT EXISTS facts (
     id INTEGER PRIMARY KEY, who TEXT, kind TEXT, text TEXT, date TEXT, used TEXT,
-    source INTEGER, vector BLOB
+    source INTEGER, vector BLOB, start TEXT, end TEXT
 );
 """
+# 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
+COLUMNS = {"facts": ("start", "end")}
 
 
 class Store:
@@ -33,6 +35,11 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(TABLES)
+        for table, names in COLUMNS.items():
+            known = {row["name"] for row in self.rows(f"PRAGMA table_info({table})")}
+            for name in names:
+                if name not in known:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} TEXT")
         if not self.rows("SELECT id FROM events LIMIT 1"):  # 처음이면 가상 일정을 넣는다.
             events = json.loads((ROOT / "sample" / "events.json").read_text(encoding="utf-8"))
             for event in events:
