@@ -86,6 +86,11 @@ def test_rule_that_vanishes_silently_is_noticed(setup):
     assert told.replaced == ["최신순으로 적는다."] and not told.lost and silent.lost == ["최신순으로 적는다."]
 
 
+def test_trimmed_quote_is_not_a_lost_rule():
+    old, new = (TEXT.replace("최신순으로 적는다.", f'최신순으로 적는다. (사용자의 말: "{words}")') for words in ("최신순으로. 첫 줄은 인사", "최신순으로"))
+    assert not evolve.check(old, Revision(text=new)).lost
+
+
 def test_replay_changes_nothing(monkeypatch):
     did = []
     tools = [Tool("send_message", "보낸다", Args, did.append, Level.CONFIRM), Tool("look", "본다", Args, lambda args: "지금 자료", Level.AUTO)]

@@ -214,7 +214,8 @@ class Evolver:
 
     def test(self, llm: LLM, text: str, found: Revision, cases: list[dict], tools: list[Tool], system: Callable[[str, dt.date], dict]) -> Revision:
         """같은 문제를 옛 방법과 새 방법으로 풀어 본다. 옛 규칙과 새 규칙을 모두 채점한다."""
-        rules = list(dict.fromkeys([rule for rule in rules_of(text) if rule not in found.replaced] + rules_of(found.text)))
+        left = [bare(rule) for rule in rules_of(found.text)]
+        rules = [rule for rule in rules_of(text) if rule not in found.replaced and bare(rule) not in left] + rules_of(found.text)
 
         def score(job: tuple[str, dict]) -> list[bool]:
             day = dt.date.fromisoformat(job[1]["day"])  # '이번 주'는 그때의 이번 주다.
@@ -241,9 +242,14 @@ def numbered(rules: list[str]) -> str:
 
 def check(old: str, found: Revision) -> Revision:
     """시험하기 전에, 말없이 사라진 규칙부터 찾는다."""
-    left = rules_of(found.text)
-    found.lost = [rule for rule in rules_of(old) if rule not in left and rule not in found.replaced]
+    left = [bare(rule) for rule in rules_of(found.text)]
+    found.lost = [rule for rule in rules_of(old) if bare(rule) not in left and rule not in found.replaced]
     return found
+
+
+def bare(rule: str) -> str:
+    """덧붙인 사용자의 말을 뺀 규칙. 한 번에 한 두 가지 말 가운데 하나만 바뀌면 인용도 달라진다."""
+    return rule.split(" (사용자의 말:", 1)[0]
 
 
 def rules_of(text: str) -> list[str]:

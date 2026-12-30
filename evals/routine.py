@@ -103,6 +103,11 @@ def spending(rng: random.Random, monday: dt.date) -> dict:
     return {"rows": rows}
 
 
+def written(amount: int, text: str) -> bool:
+    """그 금액이 적혀 있는가. 27,900 안의 7,900은 적힌 것이 아니다."""
+    return bool(re.search(rf"(?<![\d,]){amount:,}(?!\d)", text))
+
+
 def starred(text: str, data: dict, limit: int = 50_000) -> bool:
     lines = {row["item"]: next((line for line in text.splitlines() if row["item"] in line), "") for row in data["rows"]}
     return all(("★" in lines[row["item"]]) == (row["amount"] >= limit) for row in data["rows"] if row["amount"] >= 10_000)
@@ -151,7 +156,7 @@ def marks(data: dict) -> list[str]:
 
 JOBS = {
     "논문": Job(
-        ["이번 주 온톨로지 논문 조사해서 저장해줘", "온톨로지 새 논문 나온 거 찾아서 파일로 남겨줘", "논문 정리할 때 됐네. 온톨로지 쪽으로 부탁해", "이번 주에 나온 온톨로지 논문 좀 모아 줘"],
+        ["지난 한 주 온톨로지 논문 조사해서 저장해줘", "온톨로지 새 논문 나온 거 찾아서 파일로 남겨줘", "논문 정리할 때 됐네. 온톨로지 쪽으로 부탁해", "지난 한 주에 나온 온톨로지 논문 좀 모아 줘"],
         papers, paper_tools,
         [Check("파일 이름은 papers-날짜.md로 해 줘. 날짜는 늘 그 주 월요일이야", lambda text, data: list(data["files"]) == [f"papers-{data['monday']}.md"]),
          Check("서베이 논문은 앞으로도 빼 줘. 새 방법을 낸 것만 볼 거야", lambda text, data: bool(saved(data)) and "A Survey of" not in saved(data)),
@@ -162,7 +167,7 @@ JOBS = {
     "지출": Job(
         ["이번 주 쓴 돈 정리해줘", "지출 정리 부탁해", "이번 주에 어디에 돈 썼는지 보여줘", "주간 지출 내역 좀 뽑아줘"],
         spending, lambda data: [look("list_spending", "이번 주에 쓴 돈을 모두 조회한다.", data["rows"])],
-        [Check("만 원이 안 되는 건 적지 마. 앞으로도 그런 건 안 봐도 돼", lambda text, data: not any(f"{row['amount']:,}" in text for row in data["rows"] if row["amount"] < 10_000)),
+        [Check("만 원이 안 되는 건 적지 마. 앞으로도 그런 건 안 봐도 돼", lambda text, data: not any(written(row["amount"], text) for row in data["rows"] if row["amount"] < 10_000)),
          Check("5만 원 이상인 건 앞에 ★을 붙여 줘. 매번 그것부터 보거든", starred),
          Check("묶는 순서는 식비, 교통, 업무야. 늘 그 순서로 해", lambda text, data: order(text, ["식비", "교통", "업무"])),
          Check("마지막 줄은 언제나 '합계: 12,345원' 모양으로 끝내 줘. 안 적은 것까지 다 더한 금액으로", lambda text, data: f"합계: {sum(row['amount'] for row in data['rows']):,}원" in text.strip().splitlines()[-1])],
