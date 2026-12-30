@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS turns (
     id INTEGER PRIMARY KEY, session INTEGER, content TEXT, summarized INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, date TEXT, text TEXT, vector BLOB);
+CREATE TABLE IF NOT EXISTS facts (
+    id INTEGER PRIMARY KEY, who TEXT, kind TEXT, text TEXT, date TEXT, used TEXT,
+    source INTEGER, vector BLOB
+);
 """
 
 
@@ -43,6 +47,15 @@ class Store:
         with self.lock, self.db:
             sql = f"INSERT INTO {table} ({names}) VALUES ({marks})"
             return self.db.execute(sql, list(row.values())).lastrowid
+
+    def update(self, table: str, row_id: int, row: dict) -> None:
+        names = ", ".join(f"{name} = ?" for name in row)
+        with self.lock, self.db:
+            self.db.execute(f"UPDATE {table} SET {names} WHERE id = ?", [*row.values(), row_id])
+
+    def delete(self, table: str, row_id: int) -> None:
+        with self.lock, self.db:
+            self.db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
 
     def update_event(self, event_id: int, date: str, start: str, end: str) -> None:
         with self.lock, self.db:

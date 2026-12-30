@@ -35,10 +35,13 @@ class Memory:
     def __init__(self, store: Store, embed: Embed):
         self.store, self.embed = store, embed
 
-    def add(self, rows: list[dict]) -> None:
-        """date와 text를 가진 기록을 저장한다."""
-        for row, vector in zip(rows, self.embed([row["text"] for row in rows])):
-            self.store.insert("memories", row | {"vector": vector.tobytes()})
+    def add(self, rows: list[dict]) -> list[dict]:
+        """date와 text를 가진 기록을 저장하고, 번호를 붙여 돌려준다."""
+        vectors = self.embed([row["text"] for row in rows])
+        return [
+            {"id": self.store.insert("memories", row | {"vector": vector.tobytes()})} | row
+            for row, vector in zip(rows, vectors)
+        ]
 
     def search(self, query: str, k: int = 10) -> list[dict]:
         """질문과 뜻이 가까운 기록 k개를 찾아 날짜순으로 돌려준다."""
