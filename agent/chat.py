@@ -11,6 +11,7 @@ from agent.approvals import card
 from agent.checks import Watch
 from agent.clock import now, today, today_text
 from agent.desk import Desk
+from agent.drafting import KIND, save
 from agent.facts import as_line
 from agent.guard import resume, stop, verify
 from agent.goals import Goal, read_goal
@@ -104,6 +105,12 @@ def main() -> None:
             row = desk.proposals.answer(int(number), yes) if number.isdigit() else None
             if not row or not yes or not row["action"]:
                 print("알겠습니다." if row else "그런 제안이 없거나 이미 답하셨습니다.")
+                continue
+            if row["kind"] == KIND:
+                try:
+                    print(f"{save(row['draft']).name} 방법을 등록했습니다. data/skills 폴더에서 고칠 수 있습니다.")
+                except ValueError as error:
+                    print(f"등록하지 못했습니다. {error}")
                 continue
             question = row["action"]  # 받아들인 제안은 사용자가 직접 부탁한 것과 똑같이 처리한다.
             print(f"  [부탁] {question}")
@@ -264,7 +271,7 @@ def main() -> None:
         if heard and heard.kind == "고침":
             print(f"  [배움] {'늘 지킬 것: ' + heard.rule if heard.always and heard.rule else '이번만: ' + heard.fix}")
         again = last if heard and heard.kind == "고침" else None
-        last = desk.episodes.add(request, result.answer, steps, doing, result.stop == "done" and not left, again) if goal and goal.calls <= BIG and not asks else None
+        last = desk.episodes.add(request, result.answer, steps, doing, result.stop == "done" and not left, again) if (goal and goal.calls <= BIG and not asks) or again else None  # 짧은 고침이라도 앞의 일에 이어 남긴다.
         if session.compact(llm):
             print("  (대화가 길어져 앞부분을 요약했습니다.)")
 

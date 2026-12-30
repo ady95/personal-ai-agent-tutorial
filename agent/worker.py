@@ -15,6 +15,7 @@ from agent.clock import now, today
 from agent.desk import Desk
 from agent.discover import EVERY as LOOK_EVERY
 from agent.discover import look_ahead
+from agent.drafting import suggest
 from agent.guard import stopped
 from agent.heartbeat import EVERY, beat
 from agent.inbox import background
@@ -116,7 +117,7 @@ def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
 def look_ahead_safely(desk: Desk) -> None:
     """맡은 일이 없을 때 앞일을 살핀다. 실패하면 다음 차례에 다시 한다."""
     try:
-        if count := look_ahead(desk, now()) + catch_up(desk, now()):
+        if count := look_ahead(desk, now()) + catch_up(desk, now()) + suggest(desk.llm, desk.store, desk.proposals, set(desk.toolbox.tools), now()):
             print(f"먼저 꺼낼 말 {count}개를 찾았습니다.", flush=True)
     except Exception as error:
         print(f"앞일을 살피지 못했습니다: {type(error).__name__}: {error}", flush=True)
