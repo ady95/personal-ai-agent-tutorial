@@ -28,6 +28,7 @@ class Tool:
     run: Callable[..., object]
     level: Level = Level.CONFIRM  # 권한을 정하지 않은 도구는 항상 확인을 받는다.
     limit: Callable[..., str | None] | None = None  # 범위를 벗어난 이유. LIMITED에서만 쓴다.
+    parameters: dict | None = None  # 외부 도구가 알려 준 입력 형식
 
     def schema(self) -> dict:
         """LLM에 보낼 도구 설명을 만든다."""
@@ -36,7 +37,7 @@ class Tool:
             "function": {
                 "name": self.name,
                 "description": self.description,
-                "parameters": self.args.model_json_schema(),
+                "parameters": self.parameters or self.args.model_json_schema(),
             },
         }
 

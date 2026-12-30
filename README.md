@@ -4,7 +4,7 @@
 
 <img src="cover/book-cover.png" alt="개인비서 에이전트 개발 따라하기 표지" width="240">
 
-> 책을 집필하면서 절 단위로 코드를 추가합니다. 지금은 02-3까지 들어 있습니다.
+> 책을 집필하면서 절 단위로 코드를 추가합니다. 지금은 02-4까지 들어 있습니다.
 
 ## 준비
 
@@ -26,12 +26,14 @@ uv run python scripts/check_env.py
 ## 개인비서 실행
 
 ```bash
+uv run python -m agent.mcp_client   # 처음 한 번: 외부 도구 검토
 uv run python -m agent.chat
 ```
 
 | 폴더 | 내용 |
 |---|---|
 | [agent](agent) | 책을 따라 발전하는 개인비서 |
+| [servers](servers) | 직접 만든 MCP 서버 |
 | [examples](examples) | 절별 실험 코드와 합성 데이터 |
 | [tests](tests) | 자동 테스트 |
 

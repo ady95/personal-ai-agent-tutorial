@@ -43,9 +43,9 @@ class When(Args):
             raise ValueError(
                 f"{self.date}은 {self.weekday}요일이 아니라 {actual}요일이다. 사용자에게 확인한다."
             )
-        if self.end is None:  # 말하지 않은 종료 시각은 한 시간 뒤로 정한다.
-            start = dt.datetime.strptime(self.start, "%H:%M")
-            self.end = f"{start + dt.timedelta(hours=1):%H:%M}"
+        if self.end is None:  # 말하지 않은 종료 시각은 한 시간 뒤로 정한다. 자정은 넘기지 않는다.
+            hour, minute = self.start.split(":")
+            self.end = f"{int(hour) + 1:02}:{minute}" if hour != "23" else "23:59"
         if self.end <= self.start:
             raise ValueError("종료 시각이 시작 시각보다 늦어야 한다. 사용자에게 확인한다.")
         return self

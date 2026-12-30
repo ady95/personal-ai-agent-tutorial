@@ -40,9 +40,16 @@ def test_add_event_in_range_runs_without_asking():
     assert len(store.rows("SELECT * FROM events")) == 9
 
 
+
+def test_default_end_does_not_cross_midnight():
+    _, _, box = make()
+    output = json.loads(call(box, "add_event", date="2027-01-14", start="23:00", title="화상 회의"))
+    assert output["end"] == "23:59"
+
+
 @pytest.mark.parametrize("bad", [
     {"date": "2027-02-30"}, {"start": "오후 3시"}, {"start": "15:00:00Z"}, {"end": "13:00"}, {"weekday": "금"},
-    {"place": "강남"}, {"title": ""}, {"start": "23:30"},
+    {"place": "강남"}, {"title": ""},
 ])
 def test_bad_arguments_are_rejected(bad):
     store, _, box = make(approve=True)

@@ -15,6 +15,9 @@ data/*
 *.sqlite3
 *.log
 
+# 내가 검토한 외부 도구의 지문 (컴퓨터마다 직접 검토한다)
+mcp.lock.json
+
 # Python
 __pycache__/
 *.pyc

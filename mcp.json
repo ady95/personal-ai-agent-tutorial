@@ -1,0 +1,12 @@
+{
+  "files": {
+    "command": "python",
+    "args": ["servers/files_server.py"],
+    "auto": ["list_files", "read_file"]
+  },
+  "time": {
+    "command": "uvx",
+    "args": ["mcp-server-time==2026.12.25", "--local-timezone", "Asia/Seoul"],
+    "auto": ["convert_time"]
+  }
+}
