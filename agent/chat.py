@@ -23,6 +23,7 @@ from agent.preferences import Preferences
 from agent.rules import Rules
 from agent.session import Session
 from agent.store import Store
+from agent.tasks import TaskArgs, Tasks
 from agent.tools import Request, Toolbox
 
 SYSTEM_PROMPT = """너는 사용자의 개인비서다.
@@ -65,19 +66,30 @@ def ask_user(request: Request) -> bool:
     return input("         실행할까요? (y/n) ").strip().lower() == "y"
 
 
-def do_plan(llm: LLM, request: str, goal: Goal, toolbox: Toolbox, known: str, prompt) -> Result:
-    """큰 일은 계획을 보여 주고 승인받은 뒤 단계마다 나눠서 한다."""
+def carry_out(llm: LLM, tasks: Tasks, number: int, toolbox: Toolbox, prompt) -> Result:
+    """저장한 계획을 실행한다. 이미 끝낸 단계는 건너뛰므로 중간에 꺼져도 이어서 할 수 있다."""
+    task, (plan, done) = tasks.get(number), tasks.saved(number)
+    if task["status"] != "진행":
+        tasks.move(number, "진행")
+    results = run_plan(llm, task["request"], plan, toolbox, prompt, done=done, on_done=lambda now: tasks.save(number, now))
+    lines = [f"{step}. {result.answer or '끝내지 못함: ' + result.stop}" for step, result in results.items()]
+    left = [step.what for step in plan.steps if step.id not in results or results[step.id].stop != "done"]
+    if left:
+        lines += [f"끝내지 못한 일 (이어서 하기: /continue {number})", *(f"- {what}" for what in left)]
+    tasks.move(number, "막힘" if left else "완료", f"남은 단계 {len(left)}개" if left else "")
+    return Result(answer="\n".join(lines), stop="done")
+
+
+def do_plan(llm: LLM, tasks: Tasks, request: str, goal: Goal, toolbox: Toolbox, known: str, prompt) -> Result:
+    """큰 일은 계획을 보여 주고 승인받은 뒤, 작업으로 저장하고 단계마다 나눠서 한다."""
     plan, found = make_plan(llm, request, goal, toolbox, known)
     if plan.blocked or found:
         return Result(answer="시작하지 않았습니다.\n" + "\n".join(f"- {line}" for line in plan.blocked + found), stop="done")
     print("  [계획] " + plan.text().replace("\n", "\n         "))
     if input("         이대로 할까요? (y/n) ").strip().lower() != "y":
         return Result(answer="계획을 실행하지 않았습니다.", stop="done")
-    results = run_plan(llm, request, plan, toolbox, prompt)
-    lines = [f"{number}. {result.answer or '끝내지 못함: ' + result.stop}" for number, result in results.items()]
-    if left := [step.what for step in plan.steps if step.id not in results]:
-        lines += ["시작하지 못한 일:", *(f"- {what}" for what in left)]
-    return Result(answer="\n".join(lines), stop="done")
+    number = tasks.add(TaskArgs(title=goal.goal, minutes=5), plan, request)  # 비서가 하는 일이라 사용자의 시간은 거의 들지 않는다.
+    return carry_out(llm, tasks, number, toolbox, prompt)
 
 
 def main() -> None:
@@ -86,8 +98,9 @@ def main() -> None:
     store = Store()
     graph = Graph(store)
     rules = Rules(graph)
+    tasks = Tasks(store)
     servers = connect_all()
-    tools = read_tools(store) + write_tools(store, rules.forbid) + load_tools(servers)
+    tools = read_tools(store) + write_tools(store, rules.forbid) + tasks.tools() + load_tools(servers)
     toolbox = Toolbox(tools, ask_user, store.record)
     session, embed = Session(store), make_embed()
     memory, facts = Memory(store, embed), Facts(store, embed)
@@ -96,9 +109,12 @@ def main() -> None:
     preferences, waiting = Preferences(store), ""  # waiting: 답을 기다리는 요청
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 끝내기 /quit")
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
+    for task in tasks.open():
+        if task["plan"] and task["status"] == "진행":  # 하는 도중에 프로그램이 꺼졌다.
+            print(f"하다 만 일이 있습니다: {task['title']} (이어서 하기: /continue {task['id']})")
 
     while True:
         try:
@@ -126,6 +142,20 @@ def main() -> None:
             continue
         if question == "/profile":
             print("\n".join(preferences.lines(str(today()))) or "아직 알아낸 취향이 없습니다.")
+            continue
+        if question == "/tasks":
+            print("\n".join(tasks.lines()) or "맡은 일이 없습니다.")
+            continue
+        if question.startswith("/continue "):
+            number = question.split()[1]
+            try:
+                old = tasks.get(int(number))["request"]
+                saved = builder.build(old, read_request(llm, old, today_text()).needs, str(today()))
+                result = carry_out(llm, tasks, int(number), toolbox, lambda work: system_message(
+                    saved, preferences.lines(str(today())), work=work))
+                print(f"비서> {result.answer}")
+            except ValueError as error:
+                print(f"이어서 할 수 없습니다. {error}")
             continue
         if question.startswith("/graph "):
             print("\n".join(graph.show(question)) or "그런 대상을 알지 못합니다.")
@@ -165,7 +195,7 @@ def main() -> None:
             result = Result(answer="시작하기 전에 확인할게요.\n" + "\n".join(f"- {ask}" for ask in asks), stop="done")
             messages.append({"role": "assistant", "content": result.answer})
         elif goal and goal.calls > BIG:
-            result = do_plan(llm, request, goal, toolbox, f"오늘은 {today_text()}이다.\n[일정]\n{plans}", lambda work: system_message(
+            result = do_plan(llm, tasks, request, goal, toolbox, f"오늘은 {today_text()}이다.\n[일정]\n{plans}", lambda work: system_message(
                 context, preferences.lines(str(today())), duties=duties, work=work))
             messages.append({"role": "assistant", "content": result.answer})
         else:
@@ -186,7 +216,8 @@ def main() -> None:
         names = {entity["id"]: entity["name"] for entity in graph.entities()}
         for doubt in graph.learn(llm):  # 새로 기억한 사실이 있을 때만 LLM을 부른다.
             print(f"  [확인] '{names[doubt['old']]}'와 같은 대상인가요? 맞으면 /same {doubt['old']} {doubt['new']}")
-        for change in intents.learn(llm, question, today_text()):
+        managed = any(name == "add_task" for name, _ in result.calls)  # 목록에 넣은 일은 따로 기억하지 않는다.
+        for change in [] if managed else intents.learn(llm, question, today_text()):
             print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
         if session.compact(llm):
             print("  (대화가 길어져 앞부분을 요약했습니다.)")

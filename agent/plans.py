@@ -98,10 +98,11 @@ def make_plan(llm: LLM, request: str, goal: Goal, toolbox: Toolbox, known: str =
 
 
 def run_plan(
-    llm: LLM, request: str, plan: Plan, toolbox: Toolbox, prompt: Callable[[str], dict], workers: int = 4
+    llm: LLM, request: str, plan: Plan, toolbox: Toolbox, prompt: Callable[[str], dict], workers: int = 4,
+    done: dict[int, Result] | None = None, on_done: Callable[[dict[int, Result]], None] = lambda results: None,
 ) -> dict[int, Result]:
-    """단계마다 새 대화에서 실행한다. 앞 단계에서는 결과만 넘겨받는다."""
-    results: dict[int, Result] = {}
+    """단계마다 새 대화에서 실행한다. 앞 단계에서는 결과만 넘겨받는다. done에 있는 단계는 건너뛴다."""
+    results: dict[int, Result] = dict(done or {})
 
     def run_step(step: Step) -> Result:
         before = "\n".join(f"- {number}번: {results[number].answer}" for number in step.after)
@@ -111,8 +112,10 @@ def run_plan(
         return run_agent(llm, [prompt(work), {"role": "user", "content": step.what}], toolbox, STEP_LIMITS)
 
     for steps in plan.rounds():
+        steps = [step for step in steps if step.id not in results]
         with ThreadPoolExecutor(workers) as pool:
             results |= dict(zip([step.id for step in steps], pool.map(run_step, steps)))
+        on_done(results)  # 한 차례가 끝날 때마다 알려 저장할 수 있게 한다.
         if any(results[step.id].stop != "done" for step in steps):
             break  # 실패한 단계 뒤의 일은 시작하지 않는다.
     return results
