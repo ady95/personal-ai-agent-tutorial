@@ -101,7 +101,7 @@ def once(toolbox: Toolbox, store: Store, task: int) -> Toolbox:
 
         return dataclasses.replace(tool, run=run) if tool.level != Level.AUTO or tool.name in WRITES else tool
 
-    return Toolbox([wrap(tool) for tool in toolbox.tools.values()], toolbox.approve, toolbox.record, toolbox.denied)
+    return toolbox.copy(tools=[wrap(tool) for tool in toolbox.tools.values()])
 
 
 def already(store: Store, task: int) -> list[str]:

@@ -12,7 +12,8 @@ from agent.inbox import Inbox
 from agent.llm import LLM
 from agent.mcp_client import connect_all, load_tools
 from agent.memory import Memory, make_embed
-from agent.office import read_tools, write_tools
+from agent.office import facts, read_tools, write_tools
+from agent.policy import Policy
 from agent.preferences import Preferences
 from agent.prompt import system_message
 from agent.proposals import Proposals
@@ -37,7 +38,9 @@ class Desk:
         self.scheduler, self.proposals = Scheduler(self.store), Proposals(self.store)
         self.servers = connect_all()
         tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + self.aims.tools() + self.scheduler.tools() + load_tools(self.servers)
-        self.toolbox = Toolbox(tools, approve, self.store.record)
+        known = facts(self.store, self.rules.forbid) | {"누구인지 모름": self.graph.unclear}
+        self.policy = Policy.load(self.store, known, self.llm)
+        self.toolbox = Toolbox(tools, approve, self.store.record, judge=self.policy.judge, hold=self.inbox.hold, tell=self.inbox.tell)
 
     def prompt_for(self, request: str) -> Callable[[str], dict]:
         """요청에 필요한 기억과 규칙을 골라, 단계마다 쓸 지시문을 만드는 함수를 돌려준다."""

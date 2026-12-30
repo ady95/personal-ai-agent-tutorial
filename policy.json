@@ -1,0 +1,16 @@
+[
+  {"tools": ["pay", "sign_contract"], "then": "거절", "why": "결제와 계약은 비서에게 맡기지 않았다."},
+  {"tools": ["send_message", "add_event"], "fact": "이미 함", "then": "무시"},
+  {"tools": ["send_message"], "fact": "빈칸", "then": "질문"},
+  {"tools": ["send_message"], "fact": "누구인지 모름", "then": "질문"},
+  {"tools": ["send_message"], "who": ["비서"], "hours": "22:00-08:00", "then": "보류", "why": "밤에는 비서가 알아서 연락하지 않는다."},
+  {"tools": ["send_message"], "daily": 10, "then": "승인", "why": "오늘 메시지를 이미 많이 보냈다."},
+  {"tools": ["send_message"], "args": {"person": ["아내"]}, "reads": "돈을 주거나 받기로, 또는 물건을 사기로 약속하는 내용", "then": "승인"},
+  {"tools": ["send_message"], "args": {"person": ["아내"]}, "then": "알림", "why": "아내에게는 묻지 않고 보내도 된다."},
+  {"tools": ["send_message"], "then": "승인", "why": "다른 사람에게 보내는 메시지다."},
+  {"tools": ["add_event"], "fact": "겹침", "then": "승인"},
+  {"tools": ["add_event"], "fact": "먼 일정", "then": "승인"},
+  {"tools": ["add_event"], "fact": "기억과 어긋남", "then": "승인"},
+  {"tools": ["add_event"], "then": "실행"},
+  {"tools": ["move_event"], "then": "승인", "why": "이미 정해진 일정을 바꾼다."}
+]

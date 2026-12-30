@@ -89,6 +89,7 @@ def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
             recover(desk.store, desk.inbox)
             desk.scheduler.run_due(moment, lambda row: start(desk, row))
             react(desk, moment, leases)
+            desk.inbox.release(desk.toolbox)
             if looked is None or moment - looked >= EVERY or moment < looked:
                 looked = moment
                 for key, text in beat(desk.store, moment).items():

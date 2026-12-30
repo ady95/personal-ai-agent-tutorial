@@ -15,7 +15,7 @@ GUIDE = f"""개인비서로서 사용자가 곧 필요로 할 글이나 자료�
 
 def reading(toolbox: Toolbox) -> Toolbox:
     """아무것도 바꾸지 않는 도구만 남긴다. 부탁받지 않은 일이므로 읽기까지만 한다."""
-    return Toolbox([tool for tool in toolbox.tools.values() if tool.level == Level.AUTO and tool.name not in WRITES], record=toolbox.record)
+    return toolbox.copy(tools=[tool for tool in toolbox.tools.values() if tool.level == Level.AUTO and tool.name not in WRITES], who="비서")
 
 
 def write_draft(llm: LLM, item: Proposal, toolbox: Toolbox, today: str, guide: str = GUIDE) -> str:

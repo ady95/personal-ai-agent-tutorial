@@ -3,8 +3,9 @@
 import json
 import sqlite3
 import threading
-from datetime import datetime
 from pathlib import Path
+
+from agent.clock import now
 
 ROOT = Path(__file__).parent.parent / "data"
 TABLES = """
@@ -41,7 +42,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     goal TEXT, start TEXT
 );
 CREATE TABLE IF NOT EXISTS asks (
-    id INTEGER PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, reason TEXT, status TEXT
+    id INTEGER PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, reason TEXT, status TEXT, who TEXT
 );
 CREATE TABLE IF NOT EXISTS schedules (
     id INTEGER PRIMARY KEY, title TEXT, kind TEXT, request TEXT, at TEXT, days TEXT, next TEXT
@@ -77,7 +78,7 @@ CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
 COLUMNS = {"facts": ("start", "end", "linked"), "links": ("trait", "value"), "tasks": ("goal", "start"), "proposals": ("draft", "harm", "act_by"),
-           "notices": ("harm", "act_by", "until", "kind")}
+           "asks": ("who",), "notices": ("harm", "act_by", "until", "kind")}
 
 
 class Store:
@@ -161,6 +162,6 @@ class Store:
             )
 
     def record(self, tool: str, arguments: str, status: str, output: str) -> None:
-        at = datetime.now().isoformat(timespec="seconds")
+        at = now().isoformat(timespec="seconds")
         row = {"at": at, "tool": tool, "arguments": arguments, "status": status, "output": output}
         self.insert("actions", row)

@@ -139,6 +139,12 @@ class Graph:
                 text = text.replace(name, "|")
         return list(dict.fromkeys(found))
 
+    def unclear(self, name: str, values: dict) -> str | None:
+        """받는 사람의 이름이 둘 이상을 가리키면 이유를 돌려준다."""
+        who = squeeze(values.get("person") or "")
+        same = [entity for entity in self.entities() if entity["kind"] == "사람" and who in [squeeze(name) for name in entity["names"]]]
+        return f"'{values['person']}'(이)라는 사람이 {len(same)}명입니다: " + ", ".join("/".join(e["names"]) for e in same) if len(same) > 1 else None
+
     def show(self, text: str) -> list[str]:
         """글에 나온 대상의 관계를 사람이 읽을 수 있게 적는다."""
         rows = {entity["id"]: entity for entity in self.entities()}

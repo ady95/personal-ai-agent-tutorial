@@ -19,6 +19,25 @@ class Level(StrEnum):
     CONFIRM = "사용자 확인"
 
 
+class Decision(StrEnum):
+    """도구를 부르려 할 때 내릴 수 있는 일곱 가지 결정"""
+
+    EXECUTE = "실행"
+    NOTIFY = "알림"  # 실행하고 사용자에게 알린다.
+    DEFER = "보류"  # 지금은 하지 않고 때가 되면 다시 정한다.
+    ASK = "질문"  # 모르는 것이 있어 사용자에게 묻는다.
+    APPROVE = "승인"  # 할 내용을 보여 주고 허락을 받는다.
+    REFUSE = "거절"  # 허락을 받아도 하지 않는다.
+    IGNORE = "무시"  # 이미 했거나 할 필요가 없다.
+
+
+@dataclass
+class Verdict:
+    decision: Decision
+    why: str = ""
+    hours: str = ""  # 보류라면 이 시간대가 지난 뒤에 다시 정한다.
+
+
 class Args(BaseModel):
     """도구 입력값의 바탕. 정의하지 않은 항목이 오면 거절한다."""
 
@@ -64,6 +83,21 @@ class Request:
     reason: str
 
 
+def by_level(tool: Tool, args: Args, who: str) -> Verdict:
+    """정책이 없을 때는 도구에 적힌 권한을 따른다."""
+    reason = tool.approval_reason(args)
+    return Verdict(Decision.APPROVE, reason) if reason else Verdict(Decision.EXECUTE)
+
+
+# 실행하지 않은 결정을 LLM에게 알리는 말과, 기록에 남길 상태
+REPLIES = {
+    Decision.REFUSE: ("denied", "실행하지 않았다. 사용자가 막아 둔 일이다. 다른 방법으로 돌아가지 말고 할 수 없다고 답한다."),
+    Decision.ASK: ("asked", "실행하지 않았다. 먼저 사용자에게 물어본다."),
+    Decision.DEFER: ("held", "지금은 하지 않고 맡아 두었다. 때가 되면 다시 확인해 처리하므로 다시 시도하지 않는다."),
+    Decision.IGNORE: ("ignored", "이미 되어 있어 다시 하지 않았다."),
+}
+
+
 def explain(error: ValidationError) -> str:
     """검사 오류를 LLM이 고칠 수 있도록 짧게 정리한다."""
     return "; ".join(
@@ -78,11 +112,23 @@ class Toolbox:
         approve: Callable[[Request], bool] = lambda request: False,
         record: Callable[[str, str, str, str], None] = lambda name, arguments, status, output: None,
         denied: str = "실행하지 않았습니다. 사용자가 승인하지 않았습니다.",
+        judge: Callable[[Tool, Args, str], Verdict] = by_level,
+        who: str = "사용자",
+        hold: Callable[[Request, str], None] = lambda request, who: None,
+        tell: Callable[[Request], None] = lambda request: None,
     ):
         self.tools = {tool.name: tool for tool in tools}
         self.approve = approve
         self.record = record
         self.denied = denied  # 승인받지 못했을 때 LLM에게 하는 말
+        self.judge, self.who = judge, who  # 결정하는 함수와, 이 일을 처음 꺼낸 쪽
+        self.hold, self.tell = hold, tell  # 보류한 일을 맡아 두는 함수와, 실행한 것을 알리는 함수
+
+    def copy(self, **changes) -> "Toolbox":
+        """일부만 바꾼 도구 상자를 만든다. 정책이 빠지는 일이 없게 나머지는 그대로 물려준다."""
+        now = {"tools": list(self.tools.values()), "approve": self.approve, "record": self.record, "denied": self.denied,
+               "judge": self.judge, "who": self.who, "hold": self.hold, "tell": self.tell}
+        return Toolbox(**now | changes)
 
     def schemas(self) -> list[dict]:
         return [tool.schema() for tool in self.tools.values()]
@@ -104,12 +150,21 @@ class Toolbox:
         try:
             # 1. 검사
             args = tool.args.model_validate_json(arguments)
-            # 2. 권한
-            reason = tool.approval_reason(args)
-            if reason and not self.approve(Request(name, args.model_dump(mode="json"), reason)):
-                return "denied", f"{self.denied} ({reason})"
+            # 2. 결정
+            verdict = self.judge(tool, args, self.who)
+            request = Request(name, args.model_dump(mode="json"), verdict.why)
+            if verdict.decision in REPLIES:
+                if verdict.decision == Decision.DEFER:
+                    self.hold(request, self.who)
+                status, reply = REPLIES[verdict.decision]
+                return status, f"{reply} ({verdict.why})"
+            if verdict.decision == Decision.APPROVE and not self.approve(request):
+                return "denied", f"{self.denied} ({verdict.why})"
             # 3. 실행
-            return "done", json.dumps(tool.run(args), ensure_ascii=False)
+            output = json.dumps(tool.run(args), ensure_ascii=False)
+            if verdict.decision == Decision.NOTIFY:
+                self.tell(request)
+            return "done", output
         except ValidationError as error:
             return "invalid", f"오류: 입력값이 잘못되었습니다. {explain(error)}"
         except Exception as error:

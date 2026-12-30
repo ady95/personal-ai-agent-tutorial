@@ -15,7 +15,7 @@ from agent.recovery import Leases, wait_time
 from agent.rules import Rules
 from agent.store import Store
 from agent.timing import soon, weigh
-from agent.tools import Level, Toolbox
+from agent.tools import Level, Toolbox, by_level
 
 QUIET = dt.timedelta(seconds=5)  # 일정을 연달아 고치면 잠잠해질 때까지 기다린다.
 NEAR_DAYS = 1  # 오늘과 내일의 일정이면 떠올릴 일을 바로 알린다.
@@ -66,10 +66,10 @@ def tell_new(store: Store, inbox: Inbox, found: dict[str, str]) -> None:
             inbox.notify(text, **weigh(store, key))
 
 
-def read_outside(llm: LLM, store: Store, inbox: Inbox, sender: str, text: str) -> str:
+def read_outside(llm: LLM, store: Store, inbox: Inbox, sender: str, text: str, judge=by_level) -> str:
     """밖에서 온 글을 읽는다. 조회는 자유롭게, 바꾸는 일은 모두 사용자의 확인을 거친다."""
     allowed = [dataclasses.replace(tool, level=Level.CONFIRM) for tool in write_tools(store) if tool.name != "send_message"]
-    toolbox = background(Toolbox(read_tools(store) + allowed, record=store.record), inbox, 0, why=f"{sender}의 글: {text[:200]}")
+    toolbox = background(Toolbox(read_tools(store) + allowed, record=store.record, judge=judge), inbox, 0, why=f"{sender}의 글: {text[:200]}", who="밖")
     content = OUTSIDE.format(sender=sender, text=text)
     return run_agent(llm, [system_message(), {"role": "user", "content": content}], toolbox).answer
 
@@ -83,7 +83,7 @@ def react(desk, moment: dt.datetime, leases: Leases) -> None:
             data, name = json.loads(row["data"]), f"queue:{row['id']}"
             leases.take(name)
             try:
-                answer = read_outside(desk.llm, desk.store, desk.inbox, data["from"], data["text"])
+                answer = read_outside(desk.llm, desk.store, desk.inbox, data["from"], data["text"], desk.policy.judge)
             except Exception as error:
                 leases.delay(name, wait_time(error, leases.tries(name)) or 60)
                 return

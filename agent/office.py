@@ -94,17 +94,43 @@ def read_tools(store: Store) -> list[Tool]:
     ]
 
 
+def facts(store: Store, forbid: Callable[[AddArgs], list[str]] = lambda args: []) -> dict[str, Callable[[str, dict], str | None]]:
+    """정책이 물어볼 수 있는 사실. 코드로 확인하고, 해당하면 이유를 돌려준다."""
+
+    def busy(name: str, values: dict) -> str | None:
+        found = store.overlaps(values["date"], values["start"], values["end"], values.get("event_id", 0))
+        return f"겹치는 일정이 있습니다: {', '.join(f'{event['start']} {event['title']}' for event in found)}" if found else None
+
+    def far(name: str, values: dict) -> str | None:
+        near = str(today()) <= values["date"] <= str(today() + dt.timedelta(days=AUTO_DAYS))
+        return None if near else f"오늘부터 {AUTO_DAYS}일 안의 일정이 아닙니다."
+
+    def against(name: str, values: dict) -> str | None:
+        return " / ".join(forbid(AddArgs.model_validate(values))) or None
+
+    def again(name: str, values: dict) -> str | None:
+        if name == "send_message":
+            sent = store.rows("SELECT arguments FROM actions WHERE tool = ? AND status = 'done' AND at LIKE ?", name, f"{today()}%")
+            same = [row for row in sent if json.loads(row["arguments"]) == values]
+        else:
+            same = store.rows("SELECT id FROM events WHERE date = ? AND start = ? AND title = ?", values["date"], values["start"], values["title"])
+        return "똑같은 일을 이미 했습니다." if same else None
+
+    def blank(name: str, values: dict) -> str | None:
+        return "채우지 않은 곳이 있습니다." if any(BLANK in str(value) for value in values.values()) else None
+
+    return {"겹침": busy, "먼 일정": far, "기억과 어긋남": against, "이미 함": again, "빈칸": blank}
+
+
 def write_tools(store: Store, forbid: Callable[[AddArgs], list[str]] = lambda args: []) -> list[Tool]:
     """forbid는 등록하기 전에 지켜야 할 규칙을 확인하고, 어긋나는 이유를 돌려준다."""
 
+    known = facts(store, forbid)
+
     def outside(args: AddArgs) -> str | None:
         """자동으로 등록할 수 있는 범위를 벗어났는지 코드로 확인한다."""
-        if busy := store.overlaps(*args.slot()):
-            names = ", ".join(f"{event['start']} {event['title']}" for event in busy)
-            return f"겹치는 일정이 있습니다: {names}"
-        if not today() <= args.date <= today() + dt.timedelta(days=AUTO_DAYS):
-            return f"오늘부터 {AUTO_DAYS}일 안의 일정이 아닙니다."
-        return " / ".join(forbid(args)) or None
+        values = args.model_dump(mode="json")
+        return known["겹침"]("add_event", values) or known["먼 일정"]("add_event", values) or known["기억과 어긋남"]("add_event", values)
 
     def add_event(args: AddArgs) -> dict:
         day, start, end = args.slot()
