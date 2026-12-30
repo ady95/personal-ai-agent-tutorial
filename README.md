@@ -26,8 +26,7 @@ uv run python scripts/check_env.py
 ## 개인비서 실행
 
 ```bash
-uv run python -m agent.chat          # 클라우드 LLM
-uv run python -m agent.chat --local  # 로컬 LLM (Ollama)
+uv run python -m agent.chat
 ```
 
 | 폴더 | 내용 |

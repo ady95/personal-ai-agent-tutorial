@@ -1,6 +1,6 @@
 """구조화 출력 비교: 네 가지 방법으로 할 일을 뽑아 형식과 내용을 채점한다.
 
-실행: uv run python examples/02-1/structured_output.py [--local] [--method prompt|schema|tool|parse]
+실행: uv run examples/02-1/structured_output.py [--show] [--method prompt|schema|tool|parse]
 """
 
 import argparse
@@ -64,16 +64,15 @@ def grade(answer: str, row: dict) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--local", action="store_true")
     parser.add_argument("--method", choices=METHODS)
     parser.add_argument("--show", action="store_true", help="정답이 아닌 답을 출력한다.")
     args = parser.parse_args()
     load_dotenv()
-    llm = LLM.from_env("LOCAL" if args.local else "OPENAI")
+    llm = LLM.from_env()
 
     print(f"{llm.model}, 문장 {len(ROWS)}개")
     for method in [args.method] if args.method else METHODS:
-        with ThreadPoolExecutor(1 if args.local else 5) as pool:
+        with ThreadPoolExecutor(5) as pool:
             answers = list(pool.map(lambda row: ask(llm, method, row["text"]), ROWS))
         grades = [grade(answer, row) for answer, row in zip(answers, ROWS)]
         count = Counter(grades)

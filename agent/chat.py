@@ -1,10 +1,8 @@
 """V0: 터미널에서 대화하는 개인비서.
 
-실행: uv run python -m agent.chat          (클라우드 LLM)
-      uv run python -m agent.chat --local  (로컬 LLM)
+실행: uv run python -m agent.chat
 """
 
-import sys
 from datetime import date
 
 from dotenv import load_dotenv
@@ -19,7 +17,7 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 
 def main() -> None:
     load_dotenv()
-    llm = LLM.from_env("LOCAL" if "--local" in sys.argv else "OPENAI")
+    llm = LLM.from_env()
     messages = [{"role": "system", "content": SYSTEM_PROMPT.format(today=date.today())}]
     print(f"개인비서 V0 ({llm.model}) - 끝내려면 /quit")
 

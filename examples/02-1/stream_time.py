@@ -1,9 +1,8 @@
 """스트리밍 비교: 첫 글자가 보일 때까지와 답이 끝날 때까지의 시간을 잰다.
 
-실행: uv run python examples/02-1/stream_time.py [--local]
+실행: uv run examples/02-1/stream_time.py
 """
 
-import sys
 from statistics import median
 from time import perf_counter
 
@@ -15,8 +14,7 @@ REPEAT = 5
 MESSAGES = [{"role": "user", "content": "처음 가는 해외 출장의 준비물을 항목 8개로 알려줘."}]
 
 load_dotenv()
-llm = LLM.from_env("LOCAL" if "--local" in sys.argv else "OPENAI")
-llm.complete([{"role": "user", "content": "안녕"}])  # 모델을 올리는 시간은 뺀다.
+llm = LLM.from_env()
 
 first, total = [], []
 for _ in range(REPEAT):

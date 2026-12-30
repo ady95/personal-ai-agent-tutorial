@@ -1,4 +1,4 @@
-"""LLM 연결: 클라우드와 로컬 LLM을 같은 방법으로 호출한다."""
+"""LLM 연결: OpenAI 호환 API로 답, 스트리밍, 정해진 형식의 객체를 받는다."""
 
 import os
 from collections.abc import Iterator
@@ -23,28 +23,27 @@ def describe_fields(messages: list[Message], schema: type[BaseModel]) -> list[Me
 
 
 class LLM:
-    def __init__(self, client: OpenAI, model: str, reasoning_effort: str | None = None):
+    def __init__(self, client: OpenAI, model: str):
         self.client = client
         self.model = model
-        self.options = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
         self.schema_supported = True
 
     @classmethod
-    def from_env(cls, prefix: str = "OPENAI") -> "LLM":
-        """OPENAI_* 또는 LOCAL_* 환경변수로 연결을 만든다."""
-        model = os.getenv(f"{prefix}_MODEL")
+    def from_env(cls) -> "LLM":
+        """OPENAI_* 환경변수로 연결을 만든다."""
+        model = os.getenv("OPENAI_MODEL")
         if not model:
-            raise LLMError(f".env에 {prefix}_MODEL을 설정해 주세요.")
+            raise LLMError(".env에 OPENAI_MODEL을 설정해 주세요.")
         client = OpenAI(
-            base_url=os.getenv(f"{prefix}_BASE_URL") or None,
-            api_key=os.getenv(f"{prefix}_API_KEY") or "not-needed",
+            base_url=os.getenv("OPENAI_BASE_URL") or None,
+            api_key=os.getenv("OPENAI_API_KEY") or "not-needed",
             timeout=60,
         )
-        return cls(client, model, os.getenv(f"{prefix}_REASONING_EFFORT"))
+        return cls(client, model)
 
     def _create(self, messages: list[Message], **options):
         return self.client.chat.completions.create(
-            model=self.model, messages=messages, **self.options, **options
+            model=self.model, messages=messages, **options
         )
 
     def complete(self, messages: list[Message], **options) -> str:
