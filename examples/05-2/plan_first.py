@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
 
-from agent.chat import system_message
+from agent.prompt import system_message
 from agent.goals import read_goal
 from agent.llm import LLM
 from agent.loop import Limits, Result, run_agent

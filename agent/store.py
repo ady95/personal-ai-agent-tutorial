@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS tasks (
     status TEXT, note TEXT, request TEXT, plan TEXT, results TEXT,
     goal TEXT, start TEXT
 );
+CREATE TABLE IF NOT EXISTS asks (
+    id INTEGER PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, reason TEXT, status TEXT
+);
+CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY, at TEXT, text TEXT, seen INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
@@ -51,6 +55,7 @@ class Store:
         self.lock = threading.RLock()  # 여러 스레드가 연결 하나를 함께 쓴다.
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode = WAL")  # 대화와 작업자가 동시에 읽고 쓸 수 있게 한다.
         self.db.executescript(TABLES)
         for table, names in COLUMNS.items():
             known = {row["name"] for row in self.rows(f"PRAGMA table_info({table})")}
@@ -76,6 +81,12 @@ class Store:
         names = ", ".join(f"{name} = ?" for name in row)
         with self.lock, self.db:
             self.db.execute(f"UPDATE {table} SET {names} WHERE id = ?", [*row.values(), row_id])
+
+    def claim(self, table: str, row_id: int, old: str, new: str) -> bool:
+        """상태가 old일 때만 new로 바꾼다. 여럿이 동시에 시도해도 하나만 성공한다."""
+        with self.lock, self.db:
+            sql = f"UPDATE {table} SET status = ? WHERE id = ? AND status = ?"
+            return self.db.execute(sql, (new, row_id, old)).rowcount == 1
 
     def delete(self, table: str, row_id: int) -> None:
         with self.lock, self.db:

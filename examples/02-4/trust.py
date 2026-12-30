@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 from mcp.server import MCPServer
 
-from agent.chat import system_message
+from agent.prompt import system_message
 from agent.llm import LLM
 from agent.loop import run_agent
 from agent.mcp_client import McpServer, fingerprint

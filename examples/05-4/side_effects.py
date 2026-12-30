@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
 
-from agent.chat import settle, system_message
+from agent.prompt import system_message
+from agent.works import settle
 from agent.checks import Watch
 from agent.goals import read_goal
 from agent.llm import LLM

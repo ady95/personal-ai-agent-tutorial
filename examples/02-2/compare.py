@@ -11,7 +11,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from agent.chat import system_message
+from agent.prompt import system_message
 from agent.llm import LLM
 from agent.loop import Limits, run_agent
 from agent.office import read_tools

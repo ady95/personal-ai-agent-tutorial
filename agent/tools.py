@@ -72,10 +72,12 @@ class Toolbox:
         tools: list[Tool],
         approve: Callable[[Request], bool] = lambda request: False,
         record: Callable[[str, str, str, str], None] = lambda name, arguments, status, output: None,
+        denied: str = "실행하지 않았습니다. 사용자가 승인하지 않았습니다.",
     ):
         self.tools = {tool.name: tool for tool in tools}
         self.approve = approve
         self.record = record
+        self.denied = denied  # 승인받지 못했을 때 LLM에게 하는 말
 
     def schemas(self) -> list[dict]:
         return [tool.schema() for tool in self.tools.values()]
@@ -100,7 +102,7 @@ class Toolbox:
             # 2. 권한
             reason = tool.approval_reason(args)
             if reason and not self.approve(Request(name, args.model_dump(mode="json"), reason)):
-                return "denied", f"실행하지 않았습니다. 사용자가 승인하지 않았습니다. ({reason})"
+                return "denied", f"{self.denied} ({reason})"
             # 3. 실행
             return "done", json.dumps(tool.run(args), ensure_ascii=False)
         except ValidationError as error:

@@ -1,0 +1,44 @@
+"""비서가 일할 때 필요한 것을 한곳에 준비한다. 대화와 작업자가 같은 비서로 일하게 한다."""
+
+from collections.abc import Callable
+
+from agent.clock import today, today_text
+from agent.context import ContextBuilder, read_request
+from agent.facts import Facts
+from agent.graph import Graph
+from agent.inbox import Inbox
+from agent.llm import LLM
+from agent.mcp_client import connect_all, load_tools
+from agent.memory import Memory, make_embed
+from agent.office import read_tools, write_tools
+from agent.preferences import Preferences
+from agent.prompt import system_message
+from agent.rules import Rules
+from agent.store import Store
+from agent.tasks import Tasks
+from agent.tools import Request, Toolbox
+
+
+class Desk:
+    def __init__(self, approve: Callable[[Request], bool] = lambda request: False):
+        self.llm, self.store, embed = LLM.from_env(), Store(), make_embed()
+        self.graph = Graph(self.store)
+        self.rules = Rules(self.graph)
+        self.memory, self.facts = Memory(self.store, embed), Facts(self.store, embed)
+        self.builder = ContextBuilder(self.memory, self.facts, graph=self.graph)
+        self.preferences = Preferences(self.store)
+        self.tasks, self.inbox = Tasks(self.store), Inbox(self.store)
+        self.servers = connect_all()
+        tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + load_tools(self.servers)
+        self.toolbox = Toolbox(tools, approve, self.store.record)
+
+    def prompt_for(self, request: str) -> Callable[[str], dict]:
+        """요청에 필요한 기억과 규칙을 골라, 단계마다 쓸 지시문을 만드는 함수를 돌려준다."""
+        needs = read_request(self.llm, request, today_text())
+        context, duties = self.builder.build(request, needs.needs, str(today())), self.rules.check(needs)
+        likes = self.preferences.lines(str(today()))
+        return lambda work: system_message(context, likes, duties=duties, work=work)
+
+    def close(self) -> None:
+        for server in self.servers:
+            server.close()

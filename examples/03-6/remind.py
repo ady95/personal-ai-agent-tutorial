@@ -12,7 +12,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from agent.chat import system_message
+from agent.prompt import system_message
 from agent.context import ContextBuilder, render
 from agent.facts import Facts
 from agent.intents import Intents

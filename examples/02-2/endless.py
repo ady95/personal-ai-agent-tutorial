@@ -9,7 +9,7 @@
 from dotenv import load_dotenv
 from pydantic import Field
 
-from agent.chat import system_message
+from agent.prompt import system_message
 from agent.llm import LLM
 from agent.loop import Limits, run_agent
 from agent.tools import Args, Level, Tool

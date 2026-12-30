@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from agent.chat import carry_out
+from agent.works import carry_out
 from agent.loop import Result
 from agent.plans import Plan, Step
 from agent.store import Store
