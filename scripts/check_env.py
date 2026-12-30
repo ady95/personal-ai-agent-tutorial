@@ -92,9 +92,9 @@ def check_embedding() -> str:
 CHECKS = [
     ("대화", "필수", check_chat),
     ("도구 호출", "필수", check_tool),
-    ("스트리밍", "05장", check_stream),
-    ("구조화 출력", "05장", check_schema),
-    ("임베딩", "11장부터", check_embedding),
+    ("스트리밍", "02-1", check_stream),
+    ("구조화 출력", "02-1", check_schema),
+    ("임베딩", "03-3부터", check_embedding),
 ]
 
 
