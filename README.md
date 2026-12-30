@@ -4,7 +4,7 @@
 
 <img src="cover/book-cover.png" alt="개인비서 에이전트 개발 따라하기 표지" width="240">
 
-> 책을 집필하면서 절 단위로 코드를 추가합니다. 지금은 08-4까지 들어 있습니다.
+> 책을 집필하면서 절 단위로 코드를 추가합니다. 지금은 09-1까지 들어 있습니다.
 
 ## 준비
 
@@ -35,6 +35,7 @@ uv run python -m agent.worker       # 다른 터미널에서: 큰 일을 맡는 
 |---|---|
 | [agent](agent) | 책을 따라 발전하는 개인비서 |
 | [servers](servers) | 직접 만든 MCP 서버 |
+| [skills](skills) | 일하는 방법을 적은 Agent Skills (09-1부터) |
 | [evals](evals) | 평가용 가상 기록과 채점 코드 |
 | [examples](examples) | 절별 실험 코드와 합성 데이터 |
 | [tests](tests) | 자동 테스트 |

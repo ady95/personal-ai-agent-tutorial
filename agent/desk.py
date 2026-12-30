@@ -5,7 +5,7 @@ from collections.abc import Callable
 from agent.aims import Aims
 from agent.approvals import Grants
 from agent.clock import now, today, today_text
-from agent.context import ContextBuilder, read_request
+from agent.context import ContextBuilder
 from agent.facts import Facts
 from agent.gate import Gate
 from agent.graph import Graph
@@ -23,6 +23,7 @@ from agent.prompt import system_message
 from agent.proposals import Proposals
 from agent.rules import Rules
 from agent.scheduler import Scheduler
+from agent.skills import Skills
 from agent.store import Store
 from agent.tasks import Tasks
 from agent.tools import Request, Toolbox
@@ -37,21 +38,22 @@ class Desk:
         self.gate = Gate(self.store, embed)
         self.builder = ContextBuilder(self.memory, self.facts, graph=self.graph)
         self.preferences = Preferences(self.store)
+        self.skills = Skills(embed)
         self.tasks, self.inbox = Tasks(self.store), Inbox(self.store)
         self.aims, self.messenger = Aims(self.store), make_messenger()
         self.scheduler, self.proposals = Scheduler(self.store), Proposals(self.store)
         self.servers = connect_all()
-        tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + self.aims.tools() + self.scheduler.tools() + load_tools(self.servers)
+        tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + self.aims.tools() + self.scheduler.tools() + self.skills.tools() + load_tools(self.servers)
         known = facts(self.store, self.rules.forbid) | {"누구인지 모름": self.graph.unclear, "개인정보": private(self.graph.people)}
         self.policy = Policy.load(self.store, known, self.llm)
         self.toolbox = Toolbox(tools, approve, self.store.record, judge=guard(self.store, Grants(self.store, now).allow(self.policy.judge)), hold=self.inbox.hold, tell=self.inbox.tell)
 
     def prompt_for(self, request: str) -> Callable[[str], dict]:
         """요청에 필요한 기억과 규칙을 골라, 단계마다 쓸 지시문을 만드는 함수를 돌려준다."""
-        needs = read_request(self.llm, request, today_text())
+        needs = self.skills.read_request(self.llm, request, today_text())
         context, duties = self.builder.build(request, needs.needs, str(today())), self.rules.check(needs)
-        likes = self.preferences.lines(str(today()))
-        return lambda work: system_message(context, likes, duties=duties, work=work)
+        likes, how = self.preferences.lines(str(today())), self.skills.text(needs.skills)
+        return lambda work: system_message(context, likes, duties=duties, work=work, how=how)
 
     def close(self) -> None:
         for server in self.servers:

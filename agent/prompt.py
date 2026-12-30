@@ -17,7 +17,7 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 
 def system_message(
     context: str = "", likes: list[str] = (), due: list[str] = (), day: date | None = None,
-    duties: list[str] = (), work: str = "",
+    duties: list[str] = (), work: str = "", how: str = "",
 ) -> dict:
     """늘 같은 지시를 앞에, 질문마다 달라지는 내용을 뒤에 둔다."""
     content = SYSTEM_PROMPT.format(today=today_text(day))
@@ -25,6 +25,8 @@ def system_message(
         content += "\n\n[행동으로 추정한 취향. 직접 말한 사실과 다르면 사실을 따른다]\n" + "\n".join(f"- {line}" for line in likes)
     if context:
         content += f"\n\n{context}"
+    if how:
+        content += f"\n\n[일하는 방법. 사용자가 정해 둔 순서와 모양이니 따른다. 이번 요청에서 다르게 말한 것이 있으면 요청을 따른다]\n{how}"
     if work:
         content += f"\n\n[지금 하는 일]\n{work}"
     if due:

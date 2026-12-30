@@ -12,7 +12,7 @@ from agent.loop import Limits, Result, run_agent
 from agent.tools import Toolbox
 
 RETRIES = 2  # 계획에 문제가 있을 때 고치게 하는 횟수
-STEP_LIMITS = Limits(max_steps=20)  # 단계 하나에 허용하는 크기
+STEP_LIMITS = Limits(max_steps=20, max_tokens=80_000)  # 단계 하나에 허용하는 크기
 
 GUIDE = """개인비서가 할 일을 단계로 나눈다. 아직 실행하지 않는다.
 - 요청에 적힌 일을 하나도 빠뜨리지 않는다. 누구에게 알리라는 말이 있으면 그 단계도 넣는다.
