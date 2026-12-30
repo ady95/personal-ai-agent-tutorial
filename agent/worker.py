@@ -14,6 +14,7 @@ from agent.desk import Desk
 from agent.heartbeat import EVERY, beat
 from agent.inbox import background
 from agent.plans import Plan, Step
+from agent.reactions import react
 from agent.tasks import TaskArgs
 from agent.works import carry_out
 
@@ -58,6 +59,7 @@ def watch_clock(desk: Desk, stop: threading.Event) -> None:
         moment = now()
         try:
             desk.scheduler.run_due(moment, lambda row: start(desk, row))
+            react(desk, moment)
             if looked is None or moment - looked >= EVERY or moment < looked:
                 looked = moment
                 for text in beat(desk.store, moment):

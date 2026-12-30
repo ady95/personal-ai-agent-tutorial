@@ -51,11 +51,11 @@ class Inbox:
         return rows
 
 
-def background(toolbox: Toolbox, inbox: Inbox, task: int) -> Toolbox:
+def background(toolbox: Toolbox, inbox: Inbox, task: int, why: str = "") -> Toolbox:
     """사용자가 곁에 없을 때 쓰는 도구 상자. 확인이 필요하면 묻는 대신 알림함에 남긴다."""
 
     def approve(request: Request) -> bool:
-        inbox.ask(task, request)
+        inbox.ask(task, Request(request.tool, request.arguments, why or request.reason))
         return False
 
     return Toolbox(list(toolbox.tools.values()), approve, toolbox.record, WAITING)

@@ -47,13 +47,19 @@ class Intents:
     def open(self) -> list[dict]:
         return self.store.rows("SELECT * FROM intents WHERE status IN ('대기', '확인') ORDER BY id")
 
-    def learn(self, llm: LLM, text: str, today: str) -> list[IntentChange]:
-        """사용자의 말에서 앞으로 할 일을 찾는다. today는 2027-01-04로 시작한다."""
+    def learn(self, llm: LLM, text: str, today: str, listed: bool = False) -> list[IntentChange]:
+        """사용자의 말에서 앞으로 할 일을 찾는다. today는 2027-01-04로 시작한다.
+
+        listed는 같은 말로 작업 목록에 일을 넣었다는 뜻이다. 그때는 사람이나 일정에 묶인 일만 기억한다.
+        """
         known = "\n".join(f"{item['id']}. {item['text']}" for item in self.open())
         content = f"[기록해 둔 일]\n{known or '없음'}\n\n[사용자의 말]\n{text}"
         guide = GUIDE.format(today=today)
         messages = [{"role": "system", "content": guide}, {"role": "user", "content": content}]
-        return [c for c in llm.parse(messages, IntentChanges).changes if self.apply(c, today[:10])]
+        changes = llm.parse(messages, IntentChanges).changes
+        if listed:
+            changes = [c for c in changes if c.action != "추가" or c.person or c.event]
+        return [c for c in changes if self.apply(c, today[:10])]
 
     def apply(self, change: IntentChange, today: str) -> bool:
         if change.action != "추가":
@@ -70,6 +76,15 @@ class Intents:
             "date": str(change.date) if change.date else None, "created": today, "status": "대기",
         })
         return True
+
+    def for_event(self, event: dict) -> list[dict]:
+        """이 일정이 열릴 때 떠올려야 하는 일."""
+        return [
+            item for item in self.open()
+            if (item["person"] or item["event"]) and (not item["date"] or item["date"] == event["date"])
+            and (not item["person"] or same(item["person"], event["person"]) or same(item["person"], event["title"]))
+            and (not item["event"] or same(item["event"], event["title"]))
+        ]
 
     def days(self, item: dict) -> list[str]:
         """이 일을 떠올려야 하는 날짜를 일정에서 찾는다."""

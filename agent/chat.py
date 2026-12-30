@@ -53,7 +53,8 @@ def open_inbox(desk: Desk) -> None:
     """기다리는 확인 요청에 하나씩 답한다."""
     asks = desk.inbox.asks()
     for ask in asks:
-        print(f"  [확인] {desk.tasks.get(ask['task'])['title']}\n         {ask['tool']} {ask['arguments']}\n         {ask['reason']}")
+        title = desk.tasks.get(ask["task"])["title"] if ask["task"] else "밖에서 온 소식"
+        print(f"  [확인] {title}\n         {ask['tool']} {ask['arguments']}\n         {ask['reason']}")
         yes = input("         실행할까요? (y/n) ").strip().lower() == "y"
         print("         " + desk.inbox.answer(ask, yes, list(desk.toolbox.tools.values())))
     if not asks:
@@ -181,8 +182,8 @@ def main() -> None:
         names = {entity["id"]: entity["name"] for entity in graph.entities()}
         for doubt in graph.learn(llm):  # 새로 기억한 사실이 있을 때만 LLM을 부른다.
             print(f"  [확인] '{names[doubt['old']]}'와 같은 대상인가요? 맞으면 /same {doubt['old']} {doubt['new']}")
-        managed = any(name == "add_task" for name, _ in result.calls)  # 목록에 넣은 일은 따로 기억하지 않는다.
-        for change in [] if managed else intents.learn(llm, question, today_text()):
+        listed = any(name == "add_task" for name, _ in result.calls)
+        for change in intents.learn(llm, question, today_text(), listed):
             print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
         if session.compact(llm):
             print("  (대화가 길어져 앞부분을 요약했습니다.)")

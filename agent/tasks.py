@@ -212,7 +212,8 @@ class Tasks:
 
         return [
             Tool("list_tasks", f"맡은 일을 할 순서대로 조회한다. 순서는 하루에 {DAY_MINUTES}분씩 일한다고 보고 이미 계산되어 있다.", NoArgs, list_tasks, Level.AUTO),
-            Tool("add_task", "나중에 할 일을 목록에 넣는다. 시각이 정해진 약속은 일정에 넣는다.", TaskArgs, add_task, Level.AUTO),
+            Tool("add_task", "나중에 할 일을 목록에 넣는다. 시각이 정해진 약속은 일정에 넣는다."
+                 " 누구를 만나거나 어떤 일정이 있을 때 할 말과 할 일은 자동으로 기억되므로 넣지 않는다.", TaskArgs, add_task, Level.AUTO),
             Tool("change_task", "등록한 일의 마감, 중요도, 걸릴 시간이나 먼저 할 일을 바꾼다.", ChangeArgs, change_task, Level.AUTO),
             Tool("set_task", "일의 상태를 바꾼다.", StatusArgs, set_task, Level.AUTO),
         ]
