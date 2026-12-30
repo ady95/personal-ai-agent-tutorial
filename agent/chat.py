@@ -12,6 +12,7 @@ from agent.checks import Watch
 from agent.clock import now, today, today_text
 from agent.desk import Desk
 from agent.drafting import KIND, save
+from agent.evolve import KIND as REVISION
 from agent.facts import as_line
 from agent.guard import resume, stop, verify
 from agent.goals import Goal, read_goal
@@ -106,6 +107,11 @@ def main() -> None:
             if not row or not yes or not row["action"]:
                 print("알겠습니다." if row else "그런 제안이 없거나 이미 답하셨습니다.")
                 continue
+            if row["kind"] == REVISION:
+                name = row["key"].split(":")[1]
+                desk.evolver.change(name, row["draft"], row["text"])
+                print(f"{name} 방법을 {len(desk.evolver.history(name))}판으로 바꿨습니다. 되돌리기 /undo {name}")
+                continue
             if row["kind"] == KIND:
                 try:
                     print(f"{save(row['draft']).name} 방법을 등록했습니다. data/skills 폴더에서 고칠 수 있습니다.")
@@ -176,8 +182,13 @@ def main() -> None:
             for row in store.rows("SELECT * FROM actions ORDER BY id DESC LIMIT 5")[::-1]:
                 print(f"{row['id']}. {row['at']} [{row['status']}] {row['tool']} (꺼낸 쪽: {row['who']}, {row['why'] or '이유 없음'})")
             continue
+        if question.startswith("/undo "):
+            name = question.split()[1]
+            known = name in desk.skills.all() and desk.evolver.back(name)
+            print(f"{name} 방법을 앞의 판으로 되돌렸습니다." if known else "되돌릴 앞의 판이 없습니다.")
+            continue
         if question == "/skills":
-            print("\n".join(f"{skill.name}: {skill.description}" for skill in desk.skills.all().values()) or "일하는 방법이 없습니다.")
+            print("\n".join(f"{skill.name}: {skill.description}" + (" (시험 중)" if desk.evolver.trial(skill.name) else "") for skill in desk.skills.all().values()) or "일하는 방법이 없습니다.")
             for name, why in desk.skills.broken.items():
                 print(f"읽지 못함 {name}: {why}")
             continue
@@ -214,6 +225,7 @@ def main() -> None:
         request = f"{waiting}\n(추가로 알려 준 것) {question}" if waiting else question
         needs, due = desk.skills.read_request(llm, request, today_text(), doing), []
         before_doing, doing, how = doing, needs.skills, desk.skills.text(needs.skills)
+        desk.chosen = doing
         if doing:
             print(f"  [Skill] {', '.join(doing)}")
         context, duties = builder.build(request, needs.needs, str(today())), rules.check(needs)

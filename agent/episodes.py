@@ -10,7 +10,7 @@ from agent.llm import LLM
 from agent.store import Store
 from agent.tools import Toolbox
 
-SHORT = 300  # 도구 결과와 답에서 남길 글자 수
+SHORT = 4000  # 도구 결과에서 남길 글자 수. 나중에 같은 일을 다시 시험할 때 쓴다.
 Kind = Literal["고침", "못 씀", "좋음", "상관 없음"]
 
 GUIDE = """개인비서가 일을 해 준 뒤에 사용자가 한 말이다. 그 일의 결과를 어떻게 받아들였는지 읽는다.

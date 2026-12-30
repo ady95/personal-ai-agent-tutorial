@@ -25,10 +25,10 @@ def test_finishing_is_not_success():
 
 def test_steps_are_collected_and_still_recorded():
     store = Store(":memory:")
-    toolbox = Toolbox([Tool("look", "본다", Args, lambda args: "가" * 1000, Level.AUTO)], record=store.record)
+    toolbox = Toolbox([Tool("look", "본다", Args, lambda args: "가" * 9000, Level.AUTO)], record=store.record)
     steps = Episodes(store).watch(toolbox)
     toolbox.copy().run("look", "{}")
-    assert steps[0]["status"] == "done" and len(steps[0]["output"]) == 300
+    assert steps[0]["status"] == "done" and len(steps[0]["output"]) == 4000
     assert len(store.rows("SELECT id FROM actions")) == 1
 
 

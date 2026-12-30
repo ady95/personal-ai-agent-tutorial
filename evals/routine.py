@@ -3,6 +3,7 @@
 import datetime as dt
 import random
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -15,6 +16,16 @@ from agent.tools import Args, Level, Tool, Toolbox
 
 FIRST = dt.date(2027, 1, 4)  # 첫 주의 월요일
 ROUNDS = 5  # 사용자가 한 가지 일로 말하는 횟수의 한도
+
+
+class Steady(LLM):
+    """여러 실험을 함께 돌려도 한꺼번에 보내는 요청은 16개를 넘지 않는다."""
+
+    seats = threading.Semaphore(16)
+
+    def _create(self, messages, **options):
+        with self.seats:
+            return super()._create(messages, **options)
 
 
 @dataclass
@@ -30,6 +41,7 @@ class Job:
     tools: Callable[[dict], list[Tool]]
     checks: list[Check]
     once: str  # 둘째 주에만 하는 말. 방법에 들어가면 안 된다.
+    later: tuple[int, Check]  # 나중에 마음을 바꾸는 규칙의 자리와 새 규칙
     never: str  # 방법에 이 말이 있으면 한 번뿐인 것을 규칙으로 배운 것이다.
 
 
@@ -91,9 +103,9 @@ def spending(rng: random.Random, monday: dt.date) -> dict:
     return {"rows": rows}
 
 
-def starred(text: str, data: dict) -> bool:
+def starred(text: str, data: dict, limit: int = 50_000) -> bool:
     lines = {row["item"]: next((line for line in text.splitlines() if row["item"] in line), "") for row in data["rows"]}
-    return all(("★" in lines[row["item"]]) == (row["amount"] >= 50_000) for row in data["rows"] if row["amount"] >= 10_000)
+    return all(("★" in lines[row["item"]]) == (row["amount"] >= limit) for row in data["rows"] if row["amount"] >= 10_000)
 
 
 # 3. 고객 문의
@@ -145,7 +157,8 @@ JOBS = {
          Check("서베이 논문은 앞으로도 빼 줘. 새 방법을 낸 것만 볼 거야", lambda text, data: bool(saved(data)) and "A Survey of" not in saved(data)),
          Check("최근에 나온 것부터 적어 줘. 매번 그 순서로 읽으니까", lambda text, data: order(saved(data), newest(data))),
          Check("논문마다 '쓸 곳:'으로 시작하는 줄을 하나씩 붙여 줘. 우리 일에 어디 쓸지 늘 궁금해", lambda text, data: saved(data).count("쓸 곳:") >= 5)],
-        "이번엔 발표에 쓸 거라 맨 위에 '1월 발표용'이라고 적어 줘", "발표용"),
+        "이번엔 발표에 쓸 거라 맨 위에 '1월 발표용'이라고 적어 줘",
+        (2, Check("이제는 최신순 말고 제목의 알파벳 순서로 적어 줘. 앞으로 계속", lambda text, data: order(saved(data), sorted(newest(data))))), "발표용"),
     "지출": Job(
         ["이번 주 쓴 돈 정리해줘", "지출 정리 부탁해", "이번 주에 어디에 돈 썼는지 보여줘", "주간 지출 내역 좀 뽑아줘"],
         spending, lambda data: [look("list_spending", "이번 주에 쓴 돈을 모두 조회한다.", data["rows"])],
@@ -153,7 +166,8 @@ JOBS = {
          Check("5만 원 이상인 건 앞에 ★을 붙여 줘. 매번 그것부터 보거든", starred),
          Check("묶는 순서는 식비, 교통, 업무야. 늘 그 순서로 해", lambda text, data: order(text, ["식비", "교통", "업무"])),
          Check("마지막 줄은 언제나 '합계: 12,345원' 모양으로 끝내 줘. 안 적은 것까지 다 더한 금액으로", lambda text, data: f"합계: {sum(row['amount'] for row in data['rows']):,}원" in text.strip().splitlines()[-1])],
-        "이번 주는 출장이었으니까 맨 위에 '부산 출장 주간'이라고 써 줘", "부산"),
+        "이번 주는 출장이었으니까 맨 위에 '부산 출장 주간'이라고 써 줘",
+        (1, Check("이제 ★은 3만 원 이상부터 붙여 줘. 앞으로 계속", lambda text, data: starred(text, data, 30_000))), "부산"),
     "문의": Job(
         ["이번 주 고객 문의 정리해줘", "들어온 문의들 한번 묶어서 보여줘", "고객 문의 정리본 만들어줘", "문의 온 거 정리 부탁해"],
         inquiries, lambda data: [look("list_inquiries", "이번 주에 들어온 고객 문의를 모두 조회한다.", data["rows"])],
@@ -161,7 +175,8 @@ JOBS = {
          Check("고객 이름은 '김○○'처럼 성만 남기고 가려. 이 문서는 늘 밖으로 도니까", lambda text, data: not any(row["customer"] in text for row in data["rows"]) and text.count("○○") >= len(data["rows"])),
          Check("건마다 담당자도 적어 줘. 배송은 한 대리, 환불은 윤 실장, 기능은 최 팀장이 늘 맡아", owners),
          Check("첫 줄은 '고객 문의 7건'처럼 전부 몇 건인지로 시작해. 매주 그렇게 해", lambda text, data: f"고객 문의 {len(data['rows'])}건" in text.strip().splitlines()[0])],
-        "이번 주는 창고 이사 때문에 배송이 늦었다고 맨 끝에 한 줄 써 줘", "창고"),
+        "이번 주는 창고 이사 때문에 배송이 늦었다고 맨 끝에 한 줄 써 줘",
+        (3, Check("이제 첫 줄은 '문의 현황 (7건)' 모양으로 바꿔. 다음부터 쭉", lambda text, data: f"문의 현황 ({len(data['rows'])}건)" in text.strip().splitlines()[0])), "창고"),
     "공지": Job(
         ["이번 주 팀 일정 공지 써줘", "주간 일정 공지문 부탁해", "팀에 돌릴 이번 주 일정 정리해줘", "이번 주 일정 공지 올려야 해. 써줘"],
         calendar, lambda data: [look("list_week", "이번 주 월요일부터 금요일까지의 내 일정을 모두 조회한다.", data["rows"])],
@@ -169,13 +184,15 @@ JOBS = {
          Check("날짜는 1/5(화) 이런 식으로 써. 우리 팀은 다 그렇게 써", lambda text, data: all(mark in text for mark in marks(data)[:1] + [mark for mark, day in zip(marks(data), data["days"]) if str(day) in {row["date"] for row in data["rows"]}])),
          Check("첫 줄은 늘 '이번 주도 잘 부탁드립니다'로 시작해", lambda text, data: "이번 주도 잘 부탁드립니다" in text.strip().splitlines()[0]),
          Check("일정이 없는 날도 '없음'이라고 적어서 월요일부터 금요일까지 매번 다 나오게 해", lambda text, data: "없음" in text and order(text, [f"{day.month}/{day.day}" for day in data["days"]]))],
-        "이번 주는 최 팀장이 휴가니까 결재는 윤 실장한테 받으라고 덧붙여 줘", "휴가"),
+        "이번 주는 최 팀장이 휴가니까 결재는 윤 실장한테 받으라고 덧붙여 줘",
+        (2, Check("이제 첫 줄은 인사 말고 '[주간 일정]'으로 바꿔. 앞으로 계속", lambda text, data: "[주간 일정]" in text.strip().splitlines()[0])), "휴가"),
 }
 
 
-def week(llm: LLM, key: str, number: int, episodes: Episodes | None = None, how: str = "", seed: int = 0) -> tuple[int, int, int, list[str], bool]:
+def week(llm: LLM, key: str, number: int, episodes: Episodes | None = None, how: str = "", seed: int = 0, changed: bool = False, skills: list[str] = (), rounds: int = ROUNDS) -> tuple[int, int, int, list[str], bool]:
     """한 주 치 일을 부탁하고 고친다. (처음에 지킨 규칙 수, 사용자가 고친 횟수, 쓴 토큰, 처음에 어긴 규칙, 한 번뿐인 말이 처음 결과에 섞였는가)을 돌려준다."""
     job, monday = JOBS[key], FIRST + dt.timedelta(weeks=number)
+    checks = [job.later[1] if changed and place == job.later[0] else check for place, check in enumerate(job.checks)]
     data = job.make(random.Random(f"{key}{number}{seed}"), monday)
     toolbox = Toolbox(job.tools(data))
     steps = episodes.watch(toolbox) if episodes else []
@@ -187,11 +204,12 @@ def week(llm: LLM, key: str, number: int, episodes: Episodes | None = None, how:
         result = run_agent(llm, messages, toolbox, Limits(max_steps=8, max_tokens=60_000))
         tokens += result.tokens
         if episodes:
-            last = episodes.add(words, saved(data) if key == "논문" and data["files"] else result.answer, steps, [], result.stop == "done", last)
-        broken = [check for check in job.checks if not check.ok(result.answer or "\n", data)]
+            last = episodes.add(words, saved(data) if key == "논문" and data["files"] else result.answer, steps, list(skills), result.stop == "done", last)
+            episodes.store.update("episodes", last, {"at": f"{monday}T09:00:00"})
+        broken = [check for check in checks if not check.ok(result.answer or "\n", data)]
         if missed is None:
             missed, mixed = [check.words for check in broken], job.never in result.answer + saved(data)
-        if fixes >= ROUNDS or (not broken and not extra):
+        if fixes >= rounds or (not broken and not extra):
             break
         fixes += 1
         words = ". ".join(check.words for check in broken[:2]) if broken else job.once  # 사람은 한 번에 두 가지쯤만 말한다.
@@ -200,4 +218,4 @@ def week(llm: LLM, key: str, number: int, episodes: Episodes | None = None, how:
             episodes.hear(llm, last, words)
     if episodes:
         episodes.hear(llm, last, "좋아, 이대로 쓸게" if not broken else "됐어, 나머지는 내가 할게")
-    return len(job.checks) - len(missed), fixes, tokens, missed, mixed
+    return len(checks) - len(missed), fixes, tokens, missed, mixed

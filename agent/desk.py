@@ -7,6 +7,7 @@ from agent.approvals import Grants
 from agent.clock import now, today, today_text
 from agent.context import ContextBuilder
 from agent.episodes import Episodes
+from agent.evolve import Evolver
 from agent.facts import Facts
 from agent.gate import Gate
 from agent.graph import Graph
@@ -47,8 +48,9 @@ class Desk:
         tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + self.aims.tools() + self.scheduler.tools() + self.skills.tools() + load_tools(self.servers)
         known = facts(self.store, self.rules.forbid) | {"누구인지 모름": self.graph.unclear, "개인정보": private(self.graph.people)}
         self.policy = Policy.load(self.store, known, self.llm)
-        self.chosen: list[str] = []  # 마지막에 고른 Skill
-        self.toolbox = Toolbox(tools, approve, self.store.record, judge=guard(self.store, Grants(self.store, now).allow(self.policy.judge)), hold=self.inbox.hold, tell=self.inbox.tell)
+        self.chosen: list[str] = []  # 지금 쓰는 Skill
+        self.evolver = Evolver(self.store)
+        self.toolbox = Toolbox(tools, approve, self.store.record, judge=guard(self.store, Grants(self.store, now).allow(self.evolver.careful(self.policy.judge, lambda: self.chosen))), hold=self.inbox.hold, tell=self.inbox.tell)
 
     def prompt_for(self, request: str) -> Callable[[str], dict]:
         """요청에 필요한 기억과 규칙을 골라, 단계마다 쓸 지시문을 만드는 함수를 돌려준다."""

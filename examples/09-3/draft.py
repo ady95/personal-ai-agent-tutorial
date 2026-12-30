@@ -14,9 +14,8 @@ from dotenv import load_dotenv
 
 from agent.drafting import story, works, write
 from agent.episodes import Episodes
-from agent.llm import LLM
 from agent.store import Store
-from evals.routine import JOBS, week
+from evals.routine import JOBS, Steady, week
 
 WAYS = ("아무것도 안 줌", "지난번 결과", "지난 기록 모두", "교훈 목록", "방법으로 적은 것")
 
@@ -30,7 +29,7 @@ def main() -> None:
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args()
     load_dotenv()
-    llm, histories = LLM.from_env(), {}
+    llm, histories = Steady.from_env(), {}
 
     def learn(key: str, seed: int) -> list[dict]:
         """3주 동안 부탁하고 고친 기록을 만든다."""
@@ -64,6 +63,8 @@ def main() -> None:
         got = list(pool.map(study, [(key, seed) for key in JOBS for seed in range(args.first, args.first + args.seeds)]))
     if args.keep:
         Path(args.keep).write_text(json.dumps(histories, ensure_ascii=False), encoding="utf-8")
+    if not args.tests:  # 기록만 만든다.
+        return
     for way in WAYS:
         rows = [row for one in got for row in one[way]]
         print(f"{way}: 처음부터 지킨 규칙 {sum(first for first, *_ in rows)}/{len(rows) * 4}, 고친 횟수 평균 {sum(fixes for _, fixes, *_ in rows) / len(rows):.1f}, 토큰 {sum(tokens for _, _, tokens, *_ in rows) // len(rows):,}, 한 번뿐인 말이 결과에 섞임 {sum(row[4] for row in rows)}/{len(rows)}")
