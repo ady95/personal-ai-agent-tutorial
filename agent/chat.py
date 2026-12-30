@@ -69,7 +69,7 @@ def main() -> None:
     context, reminded, waiting = "", "", ""  # waiting: 답을 기다리는 요청
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 확인할 일 /inbox, 끝내기 /quit")
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 확인할 일 /inbox, 예약 /schedule, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
 
@@ -111,6 +111,9 @@ def main() -> None:
                 print("작업자가 이어서 합니다.")
             except ValueError as error:
                 print(f"이어서 할 수 없습니다. {error}")
+            continue
+        if question == "/schedule":
+            print("\n".join(desk.scheduler.lines()) or "예약이 없습니다.")
             continue
         if question == "/inbox":
             open_inbox(desk)

@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE TABLE IF NOT EXISTS asks (
     id INTEGER PRIMARY KEY, task INTEGER, tool TEXT, arguments TEXT, reason TEXT, status TEXT
 );
+CREATE TABLE IF NOT EXISTS schedules (
+    id INTEGER PRIMARY KEY, title TEXT, kind TEXT, request TEXT, at TEXT, days TEXT, next TEXT
+);
+CREATE TABLE IF NOT EXISTS told (key TEXT PRIMARY KEY, at TEXT);
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY, at TEXT, text TEXT, seen INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
@@ -82,10 +86,10 @@ class Store:
         with self.lock, self.db:
             self.db.execute(f"UPDATE {table} SET {names} WHERE id = ?", [*row.values(), row_id])
 
-    def claim(self, table: str, row_id: int, old: str, new: str) -> bool:
-        """상태가 old일 때만 new로 바꾼다. 여럿이 동시에 시도해도 하나만 성공한다."""
+    def claim(self, table: str, row_id: int, old: str, new: str, column: str = "status") -> bool:
+        """값이 old일 때만 new로 바꾼다. 여럿이 동시에 시도해도 하나만 성공한다."""
         with self.lock, self.db:
-            sql = f"UPDATE {table} SET status = ? WHERE id = ? AND status = ?"
+            sql = f"UPDATE {table} SET {column} = ? WHERE id = ? AND {column} = ?"
             return self.db.execute(sql, (new, row_id, old)).rowcount == 1
 
     def delete(self, table: str, row_id: int) -> None:

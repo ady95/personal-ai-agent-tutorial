@@ -19,7 +19,7 @@ CHUNK = 5  # 한 단계에 묶는 남은 일의 수
 RETRY = ("빠뜨림", "잘못됨", "일시 오류")  # 비서가 다시 해 볼 만한 이유
 WATCH = {  # 바뀌었는지 볼 표와 열
     "events": ("일정", "*"), "messages": ("보낸 메시지", "*"),
-    "tasks": ("맡은 일", "id, title, due, importance, minutes, after, status, note"),
+    "schedules": ("예약", "id, title, kind, request, at, days"), "tasks": ("맡은 일", "id, title, due, importance, minutes, after, status, note"),
 }
 LONG = 600  # 조회 결과 하나에서 근거로 쓸 글자 수
 
@@ -94,7 +94,7 @@ class Watch:
     def seen(self) -> list[str]:
         """일하는 동안 조회한 내용과 실패한 도구. 무엇을 했어야 하는지 알려 준다."""
         rows = self.store.rows("SELECT * FROM actions WHERE id > ? ORDER BY id", self.first)
-        writes = ("add_event", "move_event", "send_message", "add_task", "change_task", "set_task")
+        writes = ("add_event", "move_event", "send_message", "add_task", "change_task", "set_task", "add_schedule", "remove_schedule")
         return [
             f"{row['tool']} {row['arguments']} → {row['output'][:LONG]}"
             for row in rows if row["status"] != "done" or row["tool"] not in writes

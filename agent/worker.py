@@ -3,12 +3,18 @@
 실행: uv run python -m agent.worker
 """
 
+import threading
 import time
 
 from dotenv import load_dotenv
 
+from agent.briefing import brief
+from agent.clock import now, today
 from agent.desk import Desk
+from agent.heartbeat import EVERY, beat
 from agent.inbox import background
+from agent.plans import Plan, Step
+from agent.tasks import TaskArgs
 from agent.works import carry_out
 
 REST = 2  # 할 일이 없을 때 쉬는 시간(초)
@@ -36,10 +42,37 @@ def work(desk: Desk, task: dict) -> None:
         desk.inbox.notify(f"'{task['title']}' {desk.tasks.get(number)['status']}\n" + "\n".join(lines))
 
 
+def start(desk: Desk, row: dict) -> None:
+    """예약한 시각이 된 일을 시작한다. 오래 걸릴 수 있는 일은 작업으로 만들어 차례를 기다린다."""
+    if row["kind"] == "브리핑":
+        desk.inbox.notify(brief(desk.llm, desk.store, today()))
+        return
+    step = Step(id=1, what=row["request"], tool=None, after=[], covers=[])
+    desk.tasks.add(TaskArgs(title=row["title"], minutes=5), Plan(steps=[step], blocked=[]), row["request"])
+
+
+def watch_clock(desk: Desk, stop: threading.Event) -> None:
+    """작업이 오래 걸려도 시각을 놓치지 않도록 따로 돈다."""
+    looked = None
+    while not stop.wait(REST):
+        moment = now()
+        try:
+            desk.scheduler.run_due(moment, lambda row: start(desk, row))
+            if looked is None or moment - looked >= EVERY or moment < looked:
+                looked = moment
+                for text in beat(desk.store, moment):
+                    desk.inbox.notify(text)
+        except Exception as error:  # 한 번 실패해도 시계는 멈추지 않는다.
+            print(f"예약 실행 실패: {type(error).__name__}: {error}", flush=True)
+
+
 def main() -> None:
     load_dotenv()
     desk = Desk()
     print("작업자를 시작합니다. 끝내기 Ctrl+C", flush=True)
+    stop = threading.Event()
+    clock = threading.Thread(target=watch_clock, args=[desk, stop])
+    clock.start()
     try:
         while True:
             if task := take(desk):
@@ -51,6 +84,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        stop.set()
+        clock.join()
         desk.close()
 
 

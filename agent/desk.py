@@ -14,6 +14,7 @@ from agent.office import read_tools, write_tools
 from agent.preferences import Preferences
 from agent.prompt import system_message
 from agent.rules import Rules
+from agent.scheduler import Scheduler
 from agent.store import Store
 from agent.tasks import Tasks
 from agent.tools import Request, Toolbox
@@ -28,8 +29,9 @@ class Desk:
         self.builder = ContextBuilder(self.memory, self.facts, graph=self.graph)
         self.preferences = Preferences(self.store)
         self.tasks, self.inbox = Tasks(self.store), Inbox(self.store)
+        self.scheduler = Scheduler(self.store)
         self.servers = connect_all()
-        tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + load_tools(self.servers)
+        tools = read_tools(self.store) + write_tools(self.store, self.rules.forbid) + self.tasks.tools() + self.scheduler.tools() + load_tools(self.servers)
         self.toolbox = Toolbox(tools, approve, self.store.record)
 
     def prompt_for(self, request: str) -> Callable[[str], dict]:
