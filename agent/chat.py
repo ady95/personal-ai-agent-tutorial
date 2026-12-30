@@ -8,7 +8,7 @@ from datetime import timedelta
 from dotenv import load_dotenv
 
 from agent.checks import Watch
-from agent.clock import today, today_text
+from agent.clock import now, today, today_text
 from agent.context import read_request
 from agent.desk import Desk
 from agent.facts import as_line
@@ -47,6 +47,8 @@ def show_news(desk: Desk) -> None:
     """자리를 비운 사이에 생긴 소식을 보여 준다."""
     for row in desk.inbox.news():
         print(f"  [소식 {row['at'][11:16]}] " + row["text"].replace("\n", "\n         "))
+    for row in desk.proposals.fresh(now()):
+        print(f"  [제안 {row['id']}] {row['text']}\n         근거: {row['why']}\n         받아들이기 /yes {row['id']}, 필요 없음 /no {row['id']}")
 
 
 def open_inbox(desk: Desk) -> None:
@@ -84,6 +86,14 @@ def main() -> None:
             break
         if not question:
             continue
+        if question.startswith(("/yes ", "/no ")):
+            number, yes = question.split()[1], question.startswith("/yes ")
+            row = desk.proposals.answer(int(number), yes) if number.isdigit() else None
+            if not row or not yes or not row["action"]:
+                print("알겠습니다." if row else "그런 제안이 없거나 이미 답하셨습니다.")
+                continue
+            question = row["action"]  # 받아들인 제안은 사용자가 직접 부탁한 것과 똑같이 처리한다.
+            print(f"  [부탁] {question}")
         if question == "/log":
             for row in store.rows("SELECT * FROM actions ORDER BY id DESC LIMIT 10")[::-1]:
                 print(f"{row['at']} [{row['status']}] {row['tool']} {row['arguments']}")
