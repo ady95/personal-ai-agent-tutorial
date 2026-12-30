@@ -5,10 +5,11 @@
 
 from dotenv import load_dotenv
 
-from agent.clock import today_text
+from agent.clock import today, today_text
 from agent.llm import LLM
 from agent.loop import run_agent
 from agent.mcp_client import connect_all, load_tools
+from agent.memory import Memory, make_embed
 from agent.office import read_tools, write_tools
 from agent.session import Session
 from agent.store import Store
@@ -24,8 +25,12 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 오늘은 {today}이다."""
 
 
-def system_message() -> dict:
-    return {"role": "system", "content": SYSTEM_PROMPT.format(today=today_text())}
+def system_message(memories: list[dict] = ()) -> dict:
+    content = SYSTEM_PROMPT.format(today=today_text())
+    if memories:
+        lines = "\n".join(f"- {row['date']} {row['text']}" for row in memories)
+        content += f"\n\n[예전에 사용자가 한 말. 지금은 다를 수 있다]\n{lines}"
+    return {"role": "system", "content": content}
 
 
 def ask_user(request: Request) -> bool:
@@ -40,7 +45,7 @@ def main() -> None:
     servers = connect_all()
     tools = read_tools(store) + write_tools(store) + load_tools(servers)
     toolbox = Toolbox(tools, ask_user, store.record)
-    session = Session(store)
+    session, memory = Session(store), Memory(store, make_embed())
     print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
@@ -62,7 +67,7 @@ def main() -> None:
             session = Session(store, new=True)
             print("새 대화를 시작합니다.")
             continue
-        messages = session.prompt(system_message()) + [{"role": "user", "content": question}]
+        messages = session.prompt(system_message(memory.search(question, 5))) + [{"role": "user", "content": question}]
         before = len(messages) - 1
         result = run_agent(
             llm, messages, toolbox, on_call=lambda name, arguments: print(f"  [{name}] {arguments}")
@@ -72,6 +77,7 @@ def main() -> None:
         else:
             print(f"비서> 일을 끝내지 못하고 멈췄습니다. (이유: {result.stop})")
         session.add(messages[before:])
+        memory.add([{"date": str(today()), "text": question}])
         if session.compact(llm):
             print("  (대화가 길어져 앞부분을 요약했습니다.)")
 

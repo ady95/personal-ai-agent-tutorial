@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -18,11 +19,13 @@ CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY, summary TEXT);
 CREATE TABLE IF NOT EXISTS turns (
     id INTEGER PRIMARY KEY, session INTEGER, content TEXT, summarized INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, date TEXT, text TEXT, vector BLOB);
 """
 
 
 class Store:
     def __init__(self, path: str | Path = ROOT / "agent.db"):
+        self.lock = threading.RLock()  # 여러 스레드가 연결 하나를 함께 쓴다.
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(TABLES)
@@ -32,16 +35,17 @@ class Store:
                 self.insert("events", event)
 
     def rows(self, sql: str, *values) -> list[dict]:
-        return [dict(row) for row in self.db.execute(sql, values)]
+        with self.lock:
+            return [dict(row) for row in self.db.execute(sql, values)]
 
     def insert(self, table: str, row: dict) -> int:
         names, marks = ", ".join(row), ", ".join("?" * len(row))
-        with self.db:
+        with self.lock, self.db:
             sql = f"INSERT INTO {table} ({names}) VALUES ({marks})"
             return self.db.execute(sql, list(row.values())).lastrowid
 
     def update_event(self, event_id: int, date: str, start: str, end: str) -> None:
-        with self.db:
+        with self.lock, self.db:
             self.db.execute(
                 "UPDATE events SET date = ?, start = ?, end = ? WHERE id = ?",
                 (date, start, end, event_id),
@@ -56,7 +60,7 @@ class Store:
 
     def finish_summary(self, session: int, summary: str, count: int) -> None:
         """새 요약을 저장하고, 요약한 메시지에 표시한다. 둘 중 하나만 저장되는 일은 없다."""
-        with self.db:
+        with self.lock, self.db:
             self.db.execute("UPDATE sessions SET summary = ? WHERE id = ?", (summary, session))
             self.db.execute(
                 "UPDATE turns SET summarized = 1 WHERE id IN (SELECT id FROM turns"
