@@ -24,6 +24,7 @@ from agent.preferences import Preferences
 from agent.privacy import private
 from agent.prompt import system_message
 from agent.proposals import Proposals
+from agent.readers import readers
 from agent.router import Router
 from agent.rules import Rules
 from agent.scheduler import Scheduler
@@ -55,6 +56,7 @@ class Desk:
         self.chosen: list[str] = []  # 지금 쓰는 Skill
         self.evolver = Evolver(self.store)
         self.toolbox = Toolbox(tools, approve, self.store.record, judge=guard(self.store, Grants(self.store, now).allow(self.evolver.careful(self.policy.judge, lambda: self.chosen))), hold=self.inbox.hold, tell=self.inbox.tell)
+        self.toolbox.tools["read_together"] = readers(self.llm, self.toolbox)
 
     def prompt_for(self, request: str) -> Callable[[str], dict]:
         """요청에 필요한 기억과 규칙을 골라, 단계마다 쓸 지시문을 만드는 함수를 돌려준다."""

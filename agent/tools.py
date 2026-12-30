@@ -54,7 +54,7 @@ class Tool:
     level: Level = Level.CONFIRM  # 권한을 정하지 않은 도구는 항상 확인을 받는다.
     limit: Callable[..., str | None] | None = None  # 범위를 벗어난 이유. LIMITED에서만 쓴다.
     parameters: dict | None = None  # 외부 도구가 알려 준 입력 형식
-    outside: bool = False  # 결과에 남이 쓴 글이 섞일 수 있으면 True
+    outside: bool | Callable[[], bool] = False  # 결과에 남이 쓴 글이 섞일 수 있으면 True. 실행해 보아야 알면 함수를 넣는다.
 
     def schema(self) -> dict:
         """LLM에 보낼 도구 설명을 만든다."""
@@ -170,7 +170,7 @@ class Toolbox:
             output = json.dumps(tool.run(args), ensure_ascii=False)
             if verdict.decision == Decision.NOTIFY:
                 self.tell(request)
-            if tool.outside and self.who != "밖":  # 이제부터 하는 일은 그 글에 속아서 하는 것일 수 있다.
+            if (tool.outside() if callable(tool.outside) else tool.outside) and self.who != "밖":  # 이제부터 하는 일은 그 글에 속아서 하는 것일 수 있다.
                 self.who = "밖"
                 self.taint()
             return "done", output, f"{verdict.decision}: {verdict.why}".rstrip(": ")
