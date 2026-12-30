@@ -3,17 +3,18 @@
 실행: uv run python -m agent.chat
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from dotenv import load_dotenv
 
 from agent.clock import today, today_text
 from agent.context import ContextBuilder, read_request
 from agent.facts import Facts, as_line
+from agent.goals import read_goal
 from agent.graph import Graph
 from agent.intents import Intents
 from agent.llm import LLM
-from agent.loop import run_agent
+from agent.loop import Result, run_agent
 from agent.mcp_client import connect_all, load_tools
 from agent.memory import Memory, make_embed
 from agent.office import read_tools, write_tools
@@ -36,7 +37,7 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 
 def system_message(
     context: str = "", likes: list[str] = (), due: list[str] = (), day: date | None = None,
-    duties: list[str] = (),
+    duties: list[str] = (), work: str = "",
 ) -> dict:
     """늘 같은 지시를 앞에, 질문마다 달라지는 내용을 뒤에 둔다."""
     content = SYSTEM_PROMPT.format(today=today_text(day))
@@ -44,6 +45,8 @@ def system_message(
         content += "\n\n[행동으로 추정한 취향. 직접 말한 사실과 다르면 사실을 따른다]\n" + "\n".join(f"- {line}" for line in likes)
     if context:
         content += f"\n\n{context}"
+    if work:
+        content += f"\n\n[지금 하는 일]\n{work}"
     if due:
         content += "\n\n[지금 떠올릴 일. 사용자가 묻지 않아도 답 끝에 짧게 알려 준다]\n"
         content += "\n".join(f"- {line}" for line in due)
@@ -71,7 +74,7 @@ def main() -> None:
     memory, facts = Memory(store, embed), Facts(store, embed)
     builder, context = ContextBuilder(memory, facts, graph=graph), ""
     intents, reminded = Intents(store), ""
-    preferences = Preferences(store)
+    preferences, waiting = Preferences(store), ""  # waiting: 답을 기다리는 요청
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
     print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 끝내기 /quit")
@@ -123,19 +126,32 @@ def main() -> None:
                 facts.erase(int(number))
             print("잊었습니다." if number.isdigit() else "기억의 번호를 적어 주세요.")
             continue
-        needs, due = read_request(llm, question, today_text()), []
-        context, duties = builder.build(question, needs.needs, str(today())), rules.check(needs)
+        request = f"{waiting}\n(추가로 알려 준 것) {question}" if waiting else question
+        needs, due = read_request(llm, request, today_text()), []
+        context, duties = builder.build(request, needs.needs, str(today())), rules.check(needs)
         for line in duties:  # LLM이 빠뜨려도 사용자는 볼 수 있다.
             print(f"  [규칙] {line}")
+        goal, asks = None, []
+        if needs.work:  # 여러 단계가 필요한 일이면 목표와 완료 조건부터 정한다.
+            plans = store.upcoming(str(today()), str(today() + timedelta(days=14)))
+            goal = read_goal(llm, request, f"오늘은 {today_text()}이다.\n{context}\n\n[일정]\n{plans}")
+            asks = goal.questions() if not waiting else []  # 같은 일로 두 번 멈추지 않는다.
         if reminded != str(today()):  # 하루에 한 번, 그날의 첫 대화에서 떠올린다.
             due = intents.due(str(today()))
             reminded = str(today())
-        system = system_message(context, preferences.lines(str(today())), due, duties=duties)
+        system = system_message(context, preferences.lines(str(today())), due, duties=duties, work=goal.text() if goal else "")
         messages = session.prompt(system) + [{"role": "user", "content": question}]
         before = len(messages) - 1
-        result = run_agent(
-            llm, messages, toolbox, on_call=lambda name, arguments: print(f"  [{name}] {arguments}")
-        )
+        if asks:  # 되돌리기 어려운 것을 모르면 시작하지 않고 묻는다.
+            result = Result(answer="시작하기 전에 확인할게요.\n" + "\n".join(f"- {ask}" for ask in asks), stop="done")
+            messages.append({"role": "assistant", "content": result.answer})
+        else:
+            if goal:
+                print("  [목표] " + goal.text().replace("\n", "\n         "))
+            result = run_agent(
+                llm, messages, toolbox, on_call=lambda name, arguments: print(f"  [{name}] {arguments}")
+            )
+        waiting = request if asks else ""
         if result.stop == "done":
             print(f"비서> {result.answer}")
         else:

@@ -83,6 +83,14 @@ class Store:
                 (date, start, end, event_id),
             )
 
+    def upcoming(self, start: str, end: str) -> str:
+        """기간 안의 일정을 한 줄에 하나씩 적는다."""
+        rows = self.rows(
+            "SELECT date, start, end, title, person, note FROM events WHERE date BETWEEN ? AND ? ORDER BY date, start",
+            start, end,
+        )
+        return "\n".join(" ".join(str(value) for value in row.values() if value) for row in rows)
+
     def overlaps(self, date: str, start: str, end: str, skip: int = 0) -> list[dict]:
         """시간이 겹치는 일정을 찾는다. HH:MM 형식이라 글자 순서가 곧 시간 순서다."""
         return self.rows(

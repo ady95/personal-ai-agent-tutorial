@@ -37,6 +37,8 @@ class Needs(BaseModel):
     needs: list[str] = Field(max_length=6, description="찾아볼 것. 중요한 순서로 여섯 개까지")
     food: bool = Field(False, description="먹거나 마실 것을 고르거나 준비하는 일이면 true")
     meets: bool = Field(False, description="만나거나 통화하거나 찾아가는 일이면 true")
+    work: bool = Field(False, description="준비, 조사, 작성, 예약처럼 여러 단계를 거쳐 결과를 만드는 일이면 true."
+                       " 인사, 질문, 조회, 일정 하나 등록이면 false")
     people: list[str] = Field([], description="함께하거나 만나는 사람. 가족을 묶어 부르면 '나의 가족', '민수의 가족'처럼 적는다.")
     places: list[str] = Field([], description="가기로 한 가게나 회사 이름")
     date: dt.date | None = Field(None, description="그 일을 하는 날짜. 말하지 않았으면 null")
