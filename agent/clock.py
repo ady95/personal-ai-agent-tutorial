@@ -10,6 +10,6 @@ def today() -> date:
     return date.fromisoformat(value) if value else date.today()
 
 
-def today_text() -> str:
-    day = today()
+def today_text(day: date | None = None) -> str:
+    day = day or today()
     return f"{day} {'월화수목금토일'[day.weekday()]}요일"

@@ -3,10 +3,13 @@
 실행: uv run python -m agent.chat
 """
 
+from datetime import date
+
 from dotenv import load_dotenv
 
 from agent.clock import today, today_text
 from agent.facts import Facts, as_line
+from agent.intents import Intents
 from agent.llm import LLM
 from agent.loop import run_agent
 from agent.mcp_client import connect_all, load_tools
@@ -28,15 +31,19 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 
 
 def system_message(
-    facts: list[dict] = (), past: list[dict] = (), memories: list[dict] = ()
+    facts: list[dict] = (), past: list[dict] = (), memories: list[dict] = (),
+    due: list[str] = (), day: date | None = None,
 ) -> dict:
-    content = SYSTEM_PROMPT.format(today=today_text())
+    content = SYSTEM_PROMPT.format(today=today_text(day))
     for title, rows in (("지금의 사실", facts), ("지금은 아닌 예전 사실", past)):
         if rows:
             content += f"\n\n[{title}]\n" + "\n".join(f"- {as_line(row)}" for row in rows)
     if memories:
         lines = "\n".join(f"- {row['date']} {row['text']}" for row in memories)
         content += f"\n\n[예전에 사용자가 한 말. 지금은 다를 수 있다]\n{lines}"
+    if due:
+        content += "\n\n[지금 떠올릴 일. 사용자가 묻지 않아도 답 끝에 짧게 알려 준다]\n"
+        content += "\n".join(f"- {line}" for line in due)
     return {"role": "system", "content": content}
 
 
@@ -54,6 +61,7 @@ def main() -> None:
     toolbox = Toolbox(tools, ask_user, store.record)
     session, embed = Session(store), make_embed()
     memory, facts = Memory(store, embed), Facts(store, embed)
+    intents, reminded = Intents(store), ""
     facts.forget(str(today()))
     print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 끝내기 /quit")
     if session.messages or session.summary:
@@ -90,6 +98,9 @@ def main() -> None:
             facts.search(question, 10, str(today())), facts.search(question, 5, ended=True),
             memory.search(question, 5),
         ]
+        if reminded != str(today()):  # 하루에 한 번, 그날의 첫 대화에서 떠올린다.
+            found.append(intents.due(str(today())))
+            reminded = str(today())
         messages = session.prompt(system_message(*found)) + [{"role": "user", "content": question}]
         before = len(messages) - 1
         result = run_agent(
@@ -102,6 +113,8 @@ def main() -> None:
         session.add(messages[before:])
         for change in facts.learn(llm, memory.add([{"date": str(today()), "text": question}])):
             print(f"  [기억 {change.action}] {change.text or change.fact_id}")
+        for change in intents.learn(llm, question, today_text()):
+            print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
         if session.compact(llm):
             print("  (대화가 길어져 앞부분을 요약했습니다.)")
 
