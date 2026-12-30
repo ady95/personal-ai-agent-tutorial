@@ -1,0 +1,29 @@
+# 비밀 정보 (커밋 금지)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# 실행 중 생기는 개인 데이터 (기억, 작업 상태, 실행 기록)
+data/*
+!data/sample/
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite3
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# 편집기·OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
