@@ -2,7 +2,10 @@ import json
 from types import SimpleNamespace as NS
 
 from agent.loop import Limits, run_agent
-from agent.tools import TOOLS, find_events, list_events, read_note
+from agent.office import read_tools
+from agent.store import Store
+
+TOOLS = read_tools(Store(":memory:"))
 
 
 class Call:
@@ -50,9 +53,3 @@ def test_tool_failure_becomes_observation():
     messages = []
     run_agent(FakeLLM(Call("no_such_tool"), "죄송합니다."), messages, TOOLS)
     assert messages[1]["content"].startswith("오류:")
-
-
-def test_sample_tools():
-    assert len(list_events("2027-01-08")) == 2
-    assert find_events("김 대표")[0]["note"] == "kim-meeting"
-    assert "없습니다" in read_note("모름")

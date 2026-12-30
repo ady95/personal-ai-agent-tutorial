@@ -1,0 +1,122 @@
+"""일정·메모·메시지 도구. 메시지는 실제로 보내지 않고 저장소에만 남긴다."""
+
+import datetime as dt
+import json
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, model_validator
+
+from agent.clock import today
+from agent.store import ROOT, Store
+from agent.tools import Args, Level, Tool
+
+WEEKDAYS = "월화수목금토일"
+# JSON 스키마의 time 형식은 시간대까지 요구하므로 HH:MM 규칙을 직접 정한다.
+Clock = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+AUTO_DAYS = 90  # 이보다 먼 일정은 사용자에게 확인한다.
+
+
+class DateArgs(Args):
+    date: dt.date = Field(description="날짜(YYYY-MM-DD)")
+
+
+class KeywordArgs(Args):
+    keyword: str = Field(min_length=1, description="일정 제목이나 사람 이름의 일부. 예: 치과, 김 대표")
+
+
+class NoteArgs(Args):
+    name: str = Field(description="메모 이름. 예: kim-meeting")
+
+
+class When(Args):
+    date: dt.date = Field(description="날짜(YYYY-MM-DD)")
+    weekday: Literal["월", "화", "수", "목", "금", "토", "일"] | None = Field(
+        None, description="사용자가 요일을 직접 말했을 때만 그대로 넣는다."
+    )
+    start: Clock = Field(description="시작 시각(HH:MM, 24시간). 사용자가 말하지 않았으면 먼저 물어본다.")
+    end: Clock | None = Field(None, description="종료 시각(HH:MM). 말하지 않았으면 비운다.")
+
+    @model_validator(mode="after")
+    def check(self) -> Self:
+        actual = WEEKDAYS[self.date.weekday()]
+        if self.weekday and self.weekday != actual:
+            raise ValueError(
+                f"{self.date}은 {self.weekday}요일이 아니라 {actual}요일이다. 사용자에게 확인한다."
+            )
+        if self.end is None:  # 말하지 않은 종료 시각은 한 시간 뒤로 정한다.
+            start = dt.datetime.strptime(self.start, "%H:%M")
+            self.end = f"{start + dt.timedelta(hours=1):%H:%M}"
+        if self.end <= self.start:
+            raise ValueError("종료 시각이 시작 시각보다 늦어야 한다. 사용자에게 확인한다.")
+        return self
+
+    def slot(self) -> tuple[str, str, str]:
+        return str(self.date), self.start, self.end
+
+
+class AddArgs(When):
+    title: str = Field(min_length=1, description="일정 제목")
+    person: str | None = Field(None, description="만나는 사람. 없으면 비운다.")
+
+
+class MoveArgs(When):
+    event_id: int = Field(description="옮길 일정의 id. 먼저 조회해서 확인한다.")
+
+
+class MessageArgs(Args):
+    person: str = Field(min_length=1, description="받는 사람")
+    text: str = Field(min_length=1, description="보낼 내용")
+
+
+def read_tools(store: Store) -> list[Tool]:
+    def list_events(args: DateArgs) -> list[dict]:
+        return store.rows("SELECT * FROM events WHERE date = ? ORDER BY start", str(args.date))
+
+    def find_events(args: KeywordArgs) -> list[dict]:
+        word = f"%{args.keyword}%"
+        return store.rows("SELECT * FROM events WHERE title LIKE ? OR person LIKE ?", word, word)
+
+    def read_note(args: NoteArgs) -> str:
+        notes = json.loads((ROOT / "sample" / "notes.json").read_text(encoding="utf-8"))
+        return notes.get(args.name, "그런 메모가 없습니다.")
+
+    return [
+        Tool("list_events", "특정 날짜의 일정을 모두 조회한다.", DateArgs, list_events, Level.AUTO),
+        Tool(
+            "find_events",
+            "제목이나 사람 이름으로 일정을 찾는다. 결과의 note는 관련 메모의 이름이다.",
+            KeywordArgs, find_events, Level.AUTO,
+        ),
+        Tool("read_note", "메모를 읽는다.", NoteArgs, read_note, Level.AUTO),
+    ]
+
+
+def write_tools(store: Store) -> list[Tool]:
+    def outside(args: AddArgs) -> str | None:
+        """자동으로 등록할 수 있는 범위를 벗어났는지 코드로 확인한다."""
+        if busy := store.overlaps(*args.slot()):
+            names = ", ".join(f"{event['start']} {event['title']}" for event in busy)
+            return f"겹치는 일정이 있습니다: {names}"
+        if not today() <= args.date <= today() + dt.timedelta(days=AUTO_DAYS):
+            return f"오늘부터 {AUTO_DAYS}일 안의 일정이 아닙니다."
+        return None
+
+    def add_event(args: AddArgs) -> dict:
+        day, start, end = args.slot()
+        row = {"date": day, "start": start, "end": end, "title": args.title, "person": args.person}
+        return {"id": store.insert("events", row)} | row
+
+    def move_event(args: MoveArgs) -> dict:
+        if not store.rows("SELECT id FROM events WHERE id = ?", args.event_id):
+            raise ValueError("그런 일정이 없습니다.")
+        store.update_event(args.event_id, *args.slot())
+        return store.rows("SELECT * FROM events WHERE id = ?", args.event_id)[0]
+
+    def send_message(args: MessageArgs) -> dict:
+        return {"id": store.insert("messages", args.model_dump()), "status": "보냄"}
+
+    return [
+        Tool("add_event", "새 일정을 등록한다.", AddArgs, add_event, Level.LIMITED, outside),
+        Tool("move_event", "이미 있는 일정의 시간을 바꾼다.", MoveArgs, move_event, Level.CONFIRM),
+        Tool("send_message", "다른 사람에게 메시지를 보낸다.", MessageArgs, send_message, Level.CONFIRM),
+    ]

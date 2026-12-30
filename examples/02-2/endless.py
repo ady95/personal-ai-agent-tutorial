@@ -7,11 +7,12 @@
 """
 
 from dotenv import load_dotenv
+from pydantic import Field
 
 from agent.chat import system_message
 from agent.llm import LLM
 from agent.loop import Limits, run_agent
-from agent.tools import Tool
+from agent.tools import Args, Level, Tool
 
 OFF = 10**9  # 사실상 제한 없음
 QUESTION = "받은 메일을 마지막 페이지까지 모두 확인해서 환불 메일이 있는지 알려줘."
@@ -22,15 +23,21 @@ LIMITS = {
 }
 
 
+class PageArgs(Args):
+    page: int = Field(description="페이지 번호. 1부터 시작한다.")
+
+
 def mailbox(next_page) -> Tool:
-    def read_mails(page: str) -> dict:
-        return {"mails": [f"주간 소식 {page}호", "회의실 안내"], "next_page": next_page(int(page))}
+    def read_mails(args: PageArgs) -> dict:
+        page = args.page
+        return {"mails": [f"주간 소식 {page}호", "회의실 안내"], "next_page": next_page(page)}
 
     return Tool(
         "read_mails",
         "받은 메일을 한 페이지씩 읽는다. next_page가 null이면 마지막 페이지다.",
-        {"page": "페이지 번호. 1부터 시작한다."},
+        PageArgs,
         read_mails,
+        Level.AUTO,
     )
 
 

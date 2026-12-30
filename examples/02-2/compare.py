@@ -14,7 +14,8 @@ from dotenv import load_dotenv
 from agent.chat import system_message
 from agent.llm import LLM
 from agent.loop import Limits, run_agent
-from agent.tools import TOOLS
+from agent.office import read_tools
+from agent.store import Store
 
 TASKS = [
     json.loads(line)
@@ -25,13 +26,14 @@ TASKS = [
 def solve(llm: LLM, mode: str, question: str) -> tuple[str, int, int]:
     """답, LLM 호출 횟수, 토큰 수를 돌려준다."""
     messages = [system_message(), {"role": "user", "content": question}]
+    tools = read_tools(Store(":memory:"))
     if mode == "loop":
-        result = run_agent(llm, messages, TOOLS)
+        result = run_agent(llm, messages, tools)
         return result.answer or f"({result.stop})", result.steps, result.tokens
     if mode == "none":
         message, tokens = llm.decide(messages)
         return message.content or "", 1, tokens
-    first = run_agent(llm, messages, TOOLS, Limits(max_steps=1))
+    first = run_agent(llm, messages, tools, Limits(max_steps=1))
     if first.stop == "done":
         return first.answer, 1, first.tokens
     # 도구를 한 번 쓴 뒤에는 도구 없이 답하게 한다.
