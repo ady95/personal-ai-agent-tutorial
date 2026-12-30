@@ -6,6 +6,7 @@ from agent.aims import Aims
 from agent.approvals import Grants
 from agent.clock import now, today, today_text
 from agent.context import ContextBuilder
+from agent.cost import Meter
 from agent.episodes import Episodes
 from agent.evolve import Evolver
 from agent.facts import Facts
@@ -34,6 +35,7 @@ from agent.tools import Request, Toolbox
 class Desk:
     def __init__(self, approve: Callable[[Request], bool] = lambda request: False):
         self.llm, self.store, embed = LLM.from_env(), Store(), make_embed()
+        self.meter = self.llm.meter = Meter(self.store)
         self.graph = Graph(self.store)
         self.rules = Rules(self.graph)
         self.memory, self.facts = Memory(self.store, embed), Facts(self.store, embed)

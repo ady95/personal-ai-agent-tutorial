@@ -87,7 +87,7 @@ def main() -> None:
     steps, last, watch = desk.episodes.watch(toolbox), None, None  # 이번에 한 일의 궤적과, 바로 전에 한 일의 번호
     facts.forget(str(today()))
     preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 장기 목표 /goals, 확인할 일 /inbox, 예약 /schedule, 권한 /policy, 일하는 방법 /skills, 한 일과 배운 것 /episodes, 감사 기록 /audit, 긴급 중지 /stop, 말하지 않은 것 /unsaid, 끝내기 /quit")
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 고른 기억 /context, 관계 /graph 이름, 맡은 일 /tasks, 장기 목표 /goals, 확인할 일 /inbox, 예약 /schedule, 권한 /policy, 일하는 방법 /skills, 한 일과 배운 것 /episodes, 감사 기록 /audit, 오늘 쓴 비용 /cost, 긴급 중지 /stop, 말하지 않은 것 /unsaid, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
 
@@ -175,6 +175,9 @@ def main() -> None:
             continue
         if question in ("/stop", "/resume"):
             print((stop if question == "/stop" else resume)(store))
+            continue
+        if question == "/cost":
+            print("\n".join(desk.meter.lines()) or "오늘은 LLM을 부르지 않았습니다.")
             continue
         if question == "/audit":
             broken = verify(store)

@@ -1,7 +1,8 @@
 """LLM 연결: OpenAI 호환 API로 답, 스트리밍, 정해진 형식의 객체를 받는다."""
 
 import os
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 
 from openai import BadRequestError, OpenAI
 from pydantic import BaseModel, ValidationError
@@ -30,6 +31,7 @@ class LLM:
         self.model = model
         self.schema_supported = True
         self.mask = Mask()
+        self.meter: Callable[[str, str, object, float], None] = lambda model, job, usage, seconds: None
 
     @classmethod
     def from_env(cls) -> "LLM":
@@ -44,11 +46,14 @@ class LLM:
         )
         return cls(client, model)
 
-    def _create(self, messages: list[Message], **options):
+    def _create(self, messages: list[Message], job: str = "일하기", **options):
         """모든 요청이 지나는 곳. 전화번호 같은 값은 가려서 보내고, 답을 받으면 되돌린다."""
+        begin = time.perf_counter()
         response = self.client.chat.completions.create(
             model=self.model, messages=self.mask.hide_messages(messages), **options
         )
+        if getattr(response, "usage", None):
+            self.meter(self.model, job, response.usage, time.perf_counter() - begin)
         for choice in getattr(response, "choices", None) or []:
             choice.message.content = self.mask.show(choice.message.content or "") or None
             for call in choice.message.tool_calls or []:
@@ -100,7 +105,7 @@ class LLM:
             "schema": schema.model_json_schema(),
         }
         response = self._create(
-            messages, response_format={"type": "json_schema", "json_schema": json_schema}
+            messages, job=schema.__name__, response_format={"type": "json_schema", "json_schema": json_schema}
         )
         return response.choices[0].message.content or ""
 
@@ -112,7 +117,7 @@ class LLM:
             "parameters": schema.model_json_schema(),
         }
         response = self._create(
-            messages,
+            messages, job=schema.__name__,
             tools=[{"type": "function", "function": function}],
             tool_choice={"type": "function", "function": {"name": schema.__name__}},
         )
