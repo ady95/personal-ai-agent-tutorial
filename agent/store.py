@@ -72,6 +72,7 @@ END;
 CREATE TRIGGER IF NOT EXISTS event_changed AFTER UPDATE ON events BEGIN
     INSERT INTO queue (source, data, at, status) VALUES ('일정', NEW.id, strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), '대기');
 END;
+CREATE TABLE IF NOT EXISTS gates (key TEXT PRIMARY KEY, weights BLOB);
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.

@@ -215,14 +215,16 @@ def main() -> None:
         else:
             print(f"비서> 일을 끝내지 못하고 멈췄습니다. (이유: {result.stop})")
         session.add(messages[before:])
-        for change in facts.learn(llm, memory.add([{"date": str(today()), "text": question}])):
-            print(f"  [기억 {change.action}] {change.text or change.fact_id}")
-        names = {entity["id"]: entity["name"] for entity in graph.entities()}
-        for doubt in graph.learn(llm):  # 새로 기억한 사실이 있을 때만 LLM을 부른다.
-            print(f"  [확인] '{names[doubt['old']]}'와 같은 대상인가요? 맞으면 /same {doubt['old']} {doubt['new']}")
-        listed = any(name in ("add_task", "add_aim") for name, _ in result.calls)
-        for change in intents.learn(llm, question, today_text(), listed):
-            print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
+        heard = memory.add([{"date": str(today()), "text": question}])  # 원래의 말은 언제나 남긴다.
+        if desk.gate.worth(question):  # 기억할 것이 없는 말이 분명하면 LLM을 부르지 않는다.
+            for change in facts.learn(llm, heard):
+                print(f"  [기억 {change.action}] {change.text or change.fact_id}")
+            names = {entity["id"]: entity["name"] for entity in graph.entities()}
+            for doubt in graph.learn(llm):  # 새로 기억한 사실이 있을 때만 LLM을 부른다.
+                print(f"  [확인] '{names[doubt['old']]}'와 같은 대상인가요? 맞으면 /same {doubt['old']} {doubt['new']}")
+            listed = any(name in ("add_task", "add_aim") for name, _ in result.calls)
+            for change in intents.learn(llm, question, today_text(), listed):
+                print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
         if session.compact(llm):
             print("  (대화가 길어져 앞부분을 요약했습니다.)")
 

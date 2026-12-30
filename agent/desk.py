@@ -6,6 +6,7 @@ from agent.aims import Aims
 from agent.clock import today, today_text
 from agent.context import ContextBuilder, read_request
 from agent.facts import Facts
+from agent.gate import Gate
 from agent.graph import Graph
 from agent.inbox import Inbox
 from agent.llm import LLM
@@ -28,6 +29,7 @@ class Desk:
         self.graph = Graph(self.store)
         self.rules = Rules(self.graph)
         self.memory, self.facts = Memory(self.store, embed), Facts(self.store, embed)
+        self.gate = Gate(self.store, embed)
         self.builder = ContextBuilder(self.memory, self.facts, graph=self.graph)
         self.preferences = Preferences(self.store)
         self.tasks, self.inbox = Tasks(self.store), Inbox(self.store)
