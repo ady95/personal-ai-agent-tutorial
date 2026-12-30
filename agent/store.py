@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS facts (
 CREATE TABLE IF NOT EXISTS intents (
     id INTEGER PRIMARY KEY, text TEXT, person TEXT, event TEXT, date TEXT, created TEXT, status TEXT
 );
+CREATE TABLE IF NOT EXISTS signals (
+    id INTEGER PRIMARY KEY, topic TEXT, value TEXT, kind TEXT, liked INTEGER, date TEXT, source INTEGER
+);
+CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);
 """
 # 이전 버전에서 만든 데이터베이스에 없는 열을 더한다.
 COLUMNS = {"facts": ("start", "end")}

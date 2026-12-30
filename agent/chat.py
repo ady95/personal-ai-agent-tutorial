@@ -15,6 +15,7 @@ from agent.loop import run_agent
 from agent.mcp_client import connect_all, load_tools
 from agent.memory import Memory, make_embed
 from agent.office import read_tools, write_tools
+from agent.preferences import Preferences
 from agent.session import Session
 from agent.store import Store
 from agent.tools import Request, Toolbox
@@ -32,12 +33,14 @@ SYSTEM_PROMPT = """너는 사용자의 개인비서다.
 
 def system_message(
     facts: list[dict] = (), past: list[dict] = (), memories: list[dict] = (),
-    due: list[str] = (), day: date | None = None,
+    due: list[str] = (), day: date | None = None, likes: list[str] = (),
 ) -> dict:
     content = SYSTEM_PROMPT.format(today=today_text(day))
     for title, rows in (("지금의 사실", facts), ("지금은 아닌 예전 사실", past)):
         if rows:
             content += f"\n\n[{title}]\n" + "\n".join(f"- {as_line(row)}" for row in rows)
+    if likes:
+        content += "\n\n[행동으로 추정한 취향. 직접 말한 사실과 다르면 사실을 따른다]\n" + "\n".join(f"- {line}" for line in likes)
     if memories:
         lines = "\n".join(f"- {row['date']} {row['text']}" for row in memories)
         content += f"\n\n[예전에 사용자가 한 말. 지금은 다를 수 있다]\n{lines}"
@@ -62,8 +65,10 @@ def main() -> None:
     session, embed = Session(store), make_embed()
     memory, facts = Memory(store, embed), Facts(store, embed)
     intents, reminded = Intents(store), ""
+    preferences = Preferences(store)
     facts.forget(str(today()))
-    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 끝내기 /quit")
+    preferences.learn(llm)  # 지난번까지의 말을 모아 한 번에 읽는다.
+    print(f"개인비서 ({llm.model}) - 새 대화 /new, 실행 기록 /log, 기억 /memory, 취향 /profile, 끝내기 /quit")
     if session.messages or session.summary:
         print("지난 대화를 이어서 시작합니다.")
 
@@ -88,6 +93,9 @@ def main() -> None:
             for fact in facts.all() + facts.all(ended=True):
                 print(f"{fact['id']}. {as_line(fact)}")
             continue
+        if question == "/profile":
+            print("\n".join(preferences.lines(str(today()))) or "아직 알아낸 취향이 없습니다.")
+            continue
         if question.startswith("/forget "):
             number = question.split()[1]
             if number.isdigit():
@@ -101,7 +109,7 @@ def main() -> None:
         if reminded != str(today()):  # 하루에 한 번, 그날의 첫 대화에서 떠올린다.
             found.append(intents.due(str(today())))
             reminded = str(today())
-        messages = session.prompt(system_message(*found)) + [{"role": "user", "content": question}]
+        messages = session.prompt(system_message(*found, likes=preferences.lines(str(today())))) + [{"role": "user", "content": question}]
         before = len(messages) - 1
         result = run_agent(
             llm, messages, toolbox, on_call=lambda name, arguments: print(f"  [{name}] {arguments}")
