@@ -81,7 +81,7 @@ def read_tools(store: Store) -> list[Tool]:
 
     def read_note(args: NoteArgs) -> str:
         notes = json.loads((ROOT / "sample" / "notes.json").read_text(encoding="utf-8"))
-        return notes.get(args.name, "그런 메모가 없습니다.")
+        return notes.get(args.name) or f"그런 메모가 없습니다. 있는 메모: {', '.join(notes)}"
 
     return [
         Tool("list_events", "특정 날짜의 일정을 모두 조회한다.", DateArgs, list_events, Level.AUTO),
@@ -90,7 +90,7 @@ def read_tools(store: Store) -> list[Tool]:
             "제목이나 사람 이름으로 일정을 찾는다. 결과의 note는 관련 메모의 이름이다.",
             KeywordArgs, find_events, Level.AUTO,
         ),
-        Tool("read_note", "메모를 읽는다.", NoteArgs, read_note, Level.AUTO),
+        Tool("read_note", "메모를 읽는다. '회의 메모'처럼 메모라고 하면 파일 목록이 아니라 이것을 쓴다. 이름을 모르면 아는 말을 넣는다. 그러면 있는 메모의 이름을 알려 준다.", NoteArgs, read_note, Level.AUTO),
     ]
 
 

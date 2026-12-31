@@ -14,7 +14,8 @@ CHECK_DAYS = 3  # 지난 뒤 사흘 안에 했는지 한 번 묻는다.
 GUIDE = """사용자의 말에서 '앞으로 하려는 일'만 찾아 기록한다. 오늘은 {today}이다.
 - 하겠다는 뜻이 분명하고, 언제 떠올려야 하는지 알 수 있는 것만 새로 추가한다.
 - 이미 끝난 일, 막연한 희망, 다른 사람이 할 일은 추가하지 않는다.
-- 일정 등록이나 조회처럼 비서에게 지금 시키는 일은 추가하지 않는다.
+- 일정 등록이나 조회처럼 비서에게 지금 시키는 일은 추가하지 않는다. [비서가 방금 한 일]에 있는 것은 이미 끝난 일이다.
+- 할 일은 나중에 읽어도 뜻이 같게 적는다. '내일', '다음 주 화요일'은 날짜로 바꾼다.
 - 기록해 둔 일을 했다고 하면 완료, 하지 않기로 했다고 하면 취소로 바꾼다."""
 
 
@@ -47,13 +48,14 @@ class Intents:
     def open(self) -> list[dict]:
         return self.store.rows("SELECT * FROM intents WHERE status IN ('대기', '확인') ORDER BY id")
 
-    def learn(self, llm: LLM, text: str, today: str, listed: bool = False) -> list[IntentChange]:
+    def learn(self, llm: LLM, text: str, today: str, listed: bool = False, done: list[str] = ()) -> list[IntentChange]:
         """사용자의 말에서 앞으로 할 일을 찾는다. today는 2027-01-04로 시작한다.
 
+        done은 이 말을 듣고 비서가 이미 한 일이다.
         listed는 같은 말로 작업 목록이나 장기 목표에 넣었다는 뜻이다. 그때는 사람이나 일정에 묶인 일만 기억한다.
         """
         known = "\n".join(f"{item['id']}. {item['text']}" for item in self.open())
-        content = f"[기록해 둔 일]\n{known or '없음'}\n\n[사용자의 말]\n{text}"
+        content = f"[기록해 둔 일]\n{known or '없음'}\n\n[사용자의 말]\n{text}" + (f"\n\n[비서가 방금 한 일]\n{chr(10).join(done)}" if done else "")
         guide = GUIDE.format(today=today)
         messages = [{"role": "system", "content": guide}, {"role": "user", "content": content}]
         changes = llm.parse(messages, IntentChanges).changes

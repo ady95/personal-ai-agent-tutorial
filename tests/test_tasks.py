@@ -85,3 +85,10 @@ def test_order_can_be_changed_but_not_into_a_circle():
     assert tasks.lines()[0].startswith(f"{research}.")
     with pytest.raises(ValueError, match="서로를"):
         tasks.change(ChangeArgs(task_id=research, after=[draft]))
+
+
+def test_due_soon():
+    tasks = Tasks(Store(":memory:"))
+    for title, day in (("오늘 일", "2027-01-05"), ("내일 일", "2027-01-06"), ("모레 일", "2027-01-07")):
+        tasks.add(TaskArgs(title=title, due=day, minutes=10))
+    assert tasks.due(dt.date(2027, 1, 5)) == ["오늘까지 할 일: 오늘 일", "내일까지 할 일: 내일 일"]

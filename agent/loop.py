@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from agent.llm import LLM
 from agent.tools import Tool, Toolbox
@@ -13,6 +13,12 @@ class Limits:
     max_steps: int = 10  # LLM 호출 횟수
     max_tokens: int = 30_000  # 입력과 출력 토큰의 합계
     max_repeats: int = 3  # 똑같은 도구 호출의 횟수
+
+
+def widen(limits: Limits, before: list[dict]) -> Limits:
+    """지난 대화가 길면 그만큼 토큰 제한을 늘린다. LLM을 부를 때마다 지난 대화를 다시 보내므로, 그대로 두면 쉬운 일도 하다가 멈춘다."""
+    size = sum(len(message["content"] or "") for message in before)
+    return replace(limits, max_tokens=limits.max_tokens + limits.max_steps * size)  # 한국어 한 글자를 넉넉히 한 토큰으로 본다.
 
 
 @dataclass

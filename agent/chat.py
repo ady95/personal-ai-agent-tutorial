@@ -18,13 +18,13 @@ from agent.guard import resume, stop, verify
 from agent.goals import Goal, read_goal
 from agent.intents import Intents
 from agent.llm import LLM
-from agent.loop import Limits, Result, run_agent
+from agent.loop import Limits, Result, run_agent, widen
 from agent.office import BLANK
 from agent.plans import make_plan
 from agent.prompt import notes, system_message, user_message
 from agent.session import Session
 from agent.tasks import TaskArgs, Tasks
-from agent.tools import Request, Toolbox
+from agent.tools import WRITES, Request, Toolbox
 from agent.works import settle
 
 BIG = 15  # 도구를 이보다 많이 쓸 일은 계획을 세워 나눠 한다.
@@ -241,7 +241,7 @@ def main() -> None:
             goal = read_goal(llm, request, f"오늘은 {today_text()}이다.\n{context}\n\n[일정]\n{plans}\n\n[일하는 방법]\n{how or '없음'}", toolbox.names())
             asks = goal.questions() if not (waiting or goal.blocked) else []  # 같은 일로 두 번 멈추지 않는다.
         if reminded != str(today()):  # 하루에 한 번, 그날의 첫 대화에서 떠올린다.
-            due = intents.due(str(today()))
+            due = intents.due(str(today())) + tasks.due(today())
             reminded = str(today())
         extra = notes(context, preferences.lines(str(today())), due, duties, goal.text() if goal else "", how)
         messages = session.prompt(system_message()) + [user_message(question, extra)]
@@ -258,7 +258,7 @@ def main() -> None:
             first, watch = watch.first if watch and doing and doing == before_doing else None, Watch(store)
             watch.first = first if first is not None else watch.first  # 이어서 고치는 일이면 앞에서 조회한 것도 근거로 본다.
             result = run_agent(
-                llm, messages, toolbox, Limits(max_steps=20, max_tokens=80_000) if goal else None,
+                llm, messages, toolbox, widen(Limits(max_steps=20, max_tokens=80_000) if goal else Limits(), messages[:before]),
                 on_call=lambda name, arguments: print(f"  [{name}] {arguments}"),
                 job="일하기" if goal or doing or duties else "간단한 답",  # 지킬 것이 많은 일은 싼 모델에 맡기지 않는다.
             )
@@ -281,7 +281,7 @@ def main() -> None:
             for doubt in graph.learn(llm):  # 새로 기억한 사실이 있을 때만 LLM을 부른다.
                 print(f"  [확인] '{names[doubt['old']]}'와 같은 대상인가요? 맞으면 /same {doubt['old']} {doubt['new']}")
             listed = any(name in ("add_task", "add_aim") for name, _ in result.calls)
-            for change in intents.learn(llm, question, today_text(), listed):
+            for change in intents.learn(llm, question, today_text(), listed, [f"{name} {arguments}" for name, arguments in result.calls if name in WRITES]):
                 print(f"  [할 일 {change.action}] {change.text or change.intent_id}")
         heard = desk.episodes.hear(llm, last, question) if last else None  # 이번 말은 바로 전에 한 일에 대한 대답일 수 있다.
         if heard and heard.kind == "고침":

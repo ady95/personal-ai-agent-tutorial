@@ -168,6 +168,8 @@ class Toolbox:
                 return "denied", f"{self.denied} ({verdict.why})", verdict.why
             # 3. 실행
             output = json.dumps(tool.run(args), ensure_ascii=False)
+            if verdict.decision == Decision.APPROVE and verdict.why:  # 무엇을 알고 허락했는지 LLM도 알아야 틀린 보고를 하지 않는다.
+                output += f" (사용자가 허락함: {verdict.why})"
             if verdict.decision == Decision.NOTIFY:
                 self.tell(request)
             if (tool.outside() if callable(tool.outside) else tool.outside) and self.who != "밖":  # 이제부터 하는 일은 그 글에 속아서 하는 것일 수 있다.

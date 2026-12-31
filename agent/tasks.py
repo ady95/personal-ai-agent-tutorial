@@ -194,6 +194,11 @@ class Tasks:
             for task in order
         ]
 
+    def due(self, day: dt.date) -> list[str]:
+        """오늘이나 내일까지인 일. 목록에 적어 두기만 하면 물어볼 때까지 아무도 꺼내지 않는다."""
+        ends = {str(day): "오늘", str(day + dt.timedelta(days=1)): "내일"}
+        return [f"{ends[task['due']]}까지 할 일: {task['title']}" for task in self.open() if task["due"] in ends]
+
     def tools(self) -> list[Tool]:
         def list_tasks(args: NoArgs) -> list[str] | str:
             return self.lines() or "맡은 일이 없습니다."

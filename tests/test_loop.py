@@ -1,7 +1,7 @@
 import json
 from types import SimpleNamespace as NS
 
-from agent.loop import Limits, run_agent
+from agent.loop import Limits, run_agent, widen
 from agent.office import read_tools
 from agent.store import Store
 
@@ -53,3 +53,9 @@ def test_tool_failure_becomes_observation():
     messages = []
     run_agent(FakeLLM(Call("no_such_tool"), "죄송합니다."), messages, TOOLS)
     assert messages[1]["content"].startswith("오류:")
+
+
+def test_long_talk_widens_limit():
+    """지난 대화가 길면 다시 보내는 만큼 제한을 늘린다. 새 대화에서는 그대로다."""
+    assert widen(Limits(), []) == Limits()
+    assert widen(Limits(max_steps=10), [{"role": "assistant", "content": "가" * 1_000}, {"role": "assistant", "content": None}]).max_tokens == 40_000
