@@ -27,9 +27,11 @@ LONG = 600  # 조회 결과 하나에서 근거로 쓸 글자 수
 
 GUIDE = """개인비서가 한 일을 검사한다. 너는 일을 한 비서가 아니라 검사하는 사람이다.
 - 완료 조건마다 근거를 찾아 판단한다. 비서의 답은 주장일 뿐이다. 일정, 메시지, 할 일은 '실제로 바뀐 것'에 있어야 된 것이다.
+- 외부 도구가 저장하거나 바꾼 것은 여기에서 볼 수 없다. '외부 도구를 부른 결과'에 됐다고 적혀 있으면 된 것으로 본다.
 - 대상이 여럿이면 해야 할 대상을 먼저 모두 늘어놓고 하나씩 맞춰 본다.
 - 안 된 것은 대상마다 하나씩 left에 적는다. 이미 된 것은 적지 않는다.
 - 추천, 정리, 초안처럼 답 자체가 결과인 일은 비서의 답을 보고 판단한다.
+- 살펴봤는지, 골랐는지 같은 과정은 따지지 않는다. 그 결과로 남은 것과 답만 본다.
 - 요청에 없는 조건을 새로 만들어 트집 잡지 않는다."""
 
 
@@ -98,8 +100,13 @@ class Watch:
         rows = self.store.rows("SELECT * FROM actions WHERE id > ? ORDER BY id", self.first)
         return [
             f"{row['tool']} {row['arguments']} → {row['output'][:LONG]}"
-            for row in rows if row["status"] != "done" or row["tool"] not in WRITES
+            for row in rows if row["status"] != "done" or row["tool"] not in WRITES and "__" not in row["tool"]
         ]
+
+    def outside(self) -> list[str]:
+        """외부 도구를 부른 결과. 밖의 저장소는 들여다볼 수 없어 그 도구의 말을 그대로 믿는다."""
+        rows = self.store.rows("SELECT * FROM actions WHERE id > ? AND status = 'done' ORDER BY id", self.first)
+        return [f"{row['tool']} {row['arguments'][:LONG]} → {row['output'][:LONG]}" for row in rows if "__" in row["tool"]]
 
 
 def short(row: dict) -> str:
@@ -110,7 +117,7 @@ def review(llm: LLM, request: str, goal: Goal, watch: Watch, answer: str) -> Rev
     """완료 조건을 실제로 바뀐 것과 맞춰 본다."""
     parts = {
         "일하기 전의 일정": "\n".join(watch.plans()), "요청": request, "완료 조건": "\n".join(f"- {line}" for line in goal.done_when),
-        "조회한 내용과 실패한 도구": "\n".join(watch.seen()), "실제로 바뀐 것": "\n".join(watch.changes()), "비서의 답": answer,
+        "조회한 내용과 실패한 도구": "\n".join(watch.seen()), "외부 도구를 부른 결과": "\n".join(watch.outside()), "실제로 바뀐 것": "\n".join(watch.changes()), "비서의 답": answer,
     }
     content = "\n\n".join(f"[{name}]\n{text or '없음'}" for name, text in parts.items())
     return llm.parse([{"role": "system", "content": GUIDE}, {"role": "user", "content": content}], Review)

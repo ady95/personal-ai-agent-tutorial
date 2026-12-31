@@ -1,0 +1,12 @@
+{
+  "papers": {
+    "command": "python",
+    "args": ["servers/papers_server.py"],
+    "auto": ["new_papers", "save_notes"]
+  },
+  "book": {
+    "command": "python",
+    "args": ["servers/book_server.py", "../wikidocs"],
+    "auto": ["check_book", "list_pages", "read_page"]
+  }
+}

@@ -48,3 +48,11 @@ def test_watch_sees_real_changes_even_after_restart():
     again = Watch(store, saved)
     assert again.changes() == watch.changes() and len(again.changes()) == 2
     assert "시간 초과" in again.seen()[0]
+
+
+def test_outside_tools_are_judged_by_their_answer():
+    store = Store(":memory:")
+    watch = Watch(store)
+    store.record("papers__save_notes", "{}", "done", "노트에 5편을 적었습니다.", "사용자", "")
+    store.record("papers__save_notes", "{}", "failed", "오류", "사용자", "")
+    assert watch.outside() == ["papers__save_notes {} → 노트에 5편을 적었습니다."] and len(watch.seen()) == 1
