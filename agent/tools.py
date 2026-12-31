@@ -7,6 +7,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from agent.tracing import fail, note, step
+
 
 # 확인 없이 실행하지만 무언가를 바꾸는 도구. 그 밖의 자동 도구는 읽기만 한다.
 WRITES = ("add_event", "move_event", "send_message", "add_task", "change_task", "set_task", "add_schedule", "remove_schedule",
@@ -145,7 +147,11 @@ class Toolbox:
     def run(self, name: str, arguments: str) -> str:
         """도구를 실행하고 결과를 글로 돌려준다. 실패와 거절도 기록한다."""
         who = self.who
-        status, output, why = self._run(name, arguments)
+        with step(f"execute_tool {name}", gen_ai__operation__name="execute_tool", gen_ai__tool__name=name, gen_ai__tool__type="function", gen_ai__tool__call__arguments=arguments) as span:
+            status, output, why = self._run(name, arguments)
+            note(span, gen_ai__tool__call__result=output, agent__status=status, agent__why=why or None)
+            if status in ("failed", "invalid"):
+                fail(span, output)
         self.record(name, arguments, status, output, who, why)
         return output
 

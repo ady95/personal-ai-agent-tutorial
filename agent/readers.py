@@ -1,6 +1,7 @@
 """나눠 읽기: 읽을 글이 많을 때 여러 LLM이 나눠 읽고, 필요한 것만 추려 돌려준다."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 
 from pydantic import Field
 
@@ -31,7 +32,8 @@ def readers(llm: LLM, box: Toolbox) -> Tool:
 
     def run(args: ReadersArgs) -> list[str]:
         with ThreadPoolExecutor(SEATS) as pool:
-            return list(pool.map(read, args.jobs))
+            jobs = [pool.submit(copy_context().run, read, job) for job in args.jobs]  # 어느 일의 아래인지 새 스레드에도 알려 준다.
+            return [job.result() for job in jobs]
 
     return Tool("read_together", "읽을 글이 열 개가 넘을 때 나눠 읽게 하고 찾은 것만 받는다. 읽기만 할 수 있다. 적으면 직접 읽는다. 빈 곳이 있으면 직접 읽어 채운다.",
                 ReadersArgs, run, Level.AUTO, outside=lambda: bool(seen))

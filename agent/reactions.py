@@ -78,7 +78,7 @@ def react(desk, moment: dt.datetime, leases: Leases) -> None:
     """쌓인 변화를 처리한다. 작업자가 몇 초마다 부른다."""
     for event in changed_events(desk.store):
         tell_new(desk.store, desk.inbox, notes_for(desk.store, desk.rules, event, moment.date()))
-    for row in desk.store.rows("SELECT * FROM queue WHERE source = '글' AND status = '대기' ORDER BY id LIMIT 1"):
+    for row in desk.store.rows("SELECT * FROM queue WHERE source = '글' AND status = '대기' ORDER BY id LIMIT 1") if desk.budget.open("맡은 일") else []:  # 남이 보낸 글로 예산을 다 쓰지 않는다.
         if desk.store.claim("queue", row["id"], "대기", "진행"):
             data, name = json.loads(row["data"]), f"queue:{row['id']}"
             leases.take(name)

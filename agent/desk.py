@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from agent.aims import Aims
 from agent.approvals import Grants
+from agent.budget import Budget
 from agent.clock import now, today, today_text
 from agent.context import ContextBuilder
 from agent.cost import Meter
@@ -32,6 +33,7 @@ from agent.skills import Skills
 from agent.store import Store
 from agent.tasks import Tasks
 from agent.tools import Request, Toolbox
+from agent.tracing import start
 
 
 class Desk:
@@ -39,6 +41,8 @@ class Desk:
         self.llm, self.store, embed = LLM.from_env(), Store(), make_embed()
         self.llm.router = Router.load(self.llm.model)
         self.meter = self.llm.meter = Meter(self.store)
+        self.budget = Budget(self.meter)
+        start(self.store)
         self.graph = Graph(self.store)
         self.rules = Rules(self.graph)
         self.memory, self.facts = Memory(self.store, embed), Facts(self.store, embed)

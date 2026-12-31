@@ -26,7 +26,9 @@ from agent.prompt import system_message
 from agent.reactions import react
 from agent.recovery import Leases, recover, wait_time
 from agent.tasks import TaskArgs
+from agent.monitor import signs
 from agent.timing import next_chance, soon, speak, weigh
+from agent.tracing import note, step
 from agent.works import carry_out
 
 REST = 2  # 할 일이 없을 때 쉬는 시간(초)
@@ -43,7 +45,7 @@ def ask_away(desk: Desk, moment: dt.datetime) -> None:
 
 def take(desk: Desk, leases: Leases) -> dict | None:
     """계획이 있는 대기 작업을 하나 맡는다. 다른 작업자가 먼저 맡았으면 다음 것을 본다."""
-    for task in [] if stopped(desk.store) else desk.store.rows("SELECT id FROM tasks WHERE status = '대기' AND plan IS NOT NULL ORDER BY id"):
+    for task in [] if stopped(desk.store) or not desk.budget.open("맡은 일") else desk.store.rows("SELECT id FROM tasks WHERE status = '대기' AND plan IS NOT NULL ORDER BY id"):
         if desk.store.claim("tasks", task["id"], "대기", "진행"):
             leases.take(f"tasks:{task['id']}")
             return desk.tasks.get(task["id"])
@@ -73,7 +75,8 @@ def work_safely(desk: Desk, task: dict, leases: Leases) -> None:
     """실패해도 작업자는 멈추지 않는다. 잠깐의 문제면 나중에 다시 하고, 아니면 사용자에게 알린다."""
     name = f"tasks:{task['id']}"
     try:
-        work(desk, task)
+        with step("invoke_agent 맡은 일", gen_ai__operation__name="invoke_agent", agent__request=task["request"]):
+            work(desk, task)
         leases.release(name)
     except Exception as error:
         if (seconds := wait_time(error, leases.tries(name))) is not None:
@@ -94,6 +97,17 @@ def start(desk: Desk, row: dict) -> None:
     desk.tasks.add(TaskArgs(title=row["title"], minutes=5), Plan(steps=[step], blocked=[]), row["request"])
 
 
+def unusual(desk: Desk, moment: dt.datetime) -> list[str]:
+    """비서 자신에게 생긴 이상한 일. 같은 것은 하루에 한 번만 알린다."""
+    found = signs(desk.store, moment.date())
+    if not desk.budget.open("맡은 일"):
+        found[f"이상:예산:{moment.date()}"] = f"{desk.budget.text()} 맡은 일은 내일 이어서 하겠습니다. 급하면 대화에서 부탁해 주세요."
+    new = {key: text for key, text in found.items() if not desk.store.rows("SELECT key FROM told WHERE key = ?", key)}
+    for key in new:
+        desk.store.insert("told", {"key": key, "at": moment.isoformat()})
+    return list(new.values())
+
+
 def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
     """작업이 오래 걸려도 시각을 놓치지 않도록 따로 돈다."""
     looked = None
@@ -111,6 +125,8 @@ def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
                 looked = moment
                 for key, text in beat(desk.store, moment).items():
                     desk.inbox.notify(text, **weigh(desk.store, key))
+                for text in unusual(desk, moment):
+                    desk.inbox.notify(text, "보통", soon(moment))
             speak(desk.store, moment, desk.messenger.send, desk.proposals.record())
         except Exception as error:  # 한 번 실패해도 시계는 멈추지 않는다.
             print(f"예약 실행 실패: {type(error).__name__}: {error}", flush=True)
@@ -119,6 +135,8 @@ def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
 def look_ahead_safely(desk: Desk) -> None:
     """맡은 일이 없을 때 앞일을 살핀다. 실패하면 다음 차례에 다시 한다."""
     try:
+        if not desk.budget.open("먼저 나서기"):
+            return
         names, tools = list(desk.skills.all()), list(desk.toolbox.tools.values())
         watch(desk.evolver, names, desk.inbox.notify)
         count = improve(desk.llm, desk.evolver, names, desk.proposals, tools, lambda how, day: system_message(how=how, day=day), desk.inbox.notify, now())

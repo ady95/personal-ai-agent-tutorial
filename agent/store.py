@@ -89,6 +89,10 @@ CREATE TABLE IF NOT EXISTS lessons (
 CREATE TABLE IF NOT EXISTS usage (
     id INTEGER PRIMARY KEY, at TEXT, model TEXT, job TEXT, input INTEGER, cached INTEGER, output INTEGER, cost REAL, seconds REAL
 );
+CREATE TABLE IF NOT EXISTS spans (
+    id TEXT PRIMARY KEY, trace TEXT, parent TEXT, name TEXT, at TEXT, seconds REAL, error TEXT, data TEXT
+);
+CREATE INDEX IF NOT EXISTS spans_at ON spans (at);
 CREATE TABLE IF NOT EXISTS versions (id INTEGER PRIMARY KEY, name TEXT, text TEXT, at TEXT, why TEXT);
 CREATE TABLE IF NOT EXISTS gates (key TEXT PRIMARY KEY, weights BLOB);
 CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, upto INTEGER);

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 
 from agent.llm import LLM
 from agent.tools import Tool, Toolbox
+from agent.tracing import note, step
 
 
 @dataclass
@@ -30,7 +31,15 @@ class Result:
     calls: list[tuple[str, str]] = field(default_factory=list)
 
 
-def run_agent(
+def run_agent(llm: LLM, messages: list[dict], tools: Toolbox | list[Tool], *values, job: str = "일하기", **more) -> Result:
+    """답이 나오거나 제한에 걸릴 때까지 반복하고, 왜 멈췄는지 남긴다."""
+    with step("invoke_agent 반복", gen_ai__operation__name="invoke_agent", agent__job=job) as span:
+        result = repeat(llm, messages, tools, *values, job=job, **more)
+        note(span, agent__stop=result.stop)
+        return result
+
+
+def repeat(
     llm: LLM,
     messages: list[dict],
     tools: Toolbox | list[Tool],
@@ -38,7 +47,7 @@ def run_agent(
     on_call: Callable[[str, str], None] = lambda name, arguments: None,
     job: str = "일하기",
 ) -> Result:
-    """답이 나오거나 제한에 걸릴 때까지 반복한다. 진행 내용은 messages에 쌓인다."""
+    """진행 내용은 messages에 쌓인다."""
     limits = limits or Limits()
     toolbox = tools if isinstance(tools, Toolbox) else Toolbox(tools)
     result = Result()

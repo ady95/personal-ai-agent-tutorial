@@ -35,12 +35,15 @@ class Meter:
     def __init__(self, store: Store, prices: dict | None = None):
         self.store, self.prices = store, read_prices() if prices is None else prices
 
-    def __call__(self, model: str, job: str, usage, seconds: float) -> None:
+    def __call__(self, model: str, job: str, usage, seconds: float) -> float | None:
+        """한 번 부른 값을 남기고, 얼마인지 돌려준다."""
         fresh, cached, output = split(usage)
+        cost = dollars(self.prices, model, fresh, cached, output)
         self.store.insert("usage", {
             "at": now().isoformat(timespec="seconds"), "model": model, "job": NAMES.get(job, job), "input": fresh, "cached": cached, "output": output,
-            "cost": dollars(self.prices, model, fresh, cached, output), "seconds": round(seconds, 2),
+            "cost": cost, "seconds": round(seconds, 2),
         })
+        return cost
 
     def spent(self, day: str = "") -> float:
         """하루에 쓴 돈"""

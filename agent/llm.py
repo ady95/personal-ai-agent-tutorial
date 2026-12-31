@@ -5,10 +5,13 @@ import time
 from collections.abc import Callable, Iterator
 
 from openai import APIConnectionError, BadRequestError, InternalServerError, NotFoundError, OpenAI, RateLimitError
+from opentelemetry.sdk.trace import Span
 from pydantic import BaseModel, ValidationError
 
+from agent.cost import NAMES, split
 from agent.privacy import Mask
 from agent.router import Router
+from agent.tracing import note, step
 
 Message = dict
 DOWN = (APIConnectionError, InternalServerError, NotFoundError, RateLimitError)  # 모델이나 서버의 사정
@@ -27,6 +30,16 @@ def describe_fields(messages: list[Message], schema: type[BaseModel]) -> list[Me
     return [{"role": "system", "content": guide}, *messages]
 
 
+def describe(span: Span, response: object) -> None:
+    """받은 답을 추적에 적는다. 적다가 틀려도 이미 받은 답은 써야 하므로 예외를 밖으로 내지 않는다."""
+    try:
+        fresh, cached, output = split(response.usage)
+        note(span, gen_ai__usage__input_tokens=fresh + cached, gen_ai__usage__cache_read__input_tokens=cached, gen_ai__usage__output_tokens=output)
+        note(span, gen_ai__output__messages=[choice.message.model_dump(exclude_none=True) for choice in response.choices])
+    except (AttributeError, TypeError) as error:
+        note(span, agent__untold=f"{type(error).__name__}: {error}")
+
+
 class LLM:
     def __init__(self, client: OpenAI, model: str):
         self.client = client
@@ -34,7 +47,7 @@ class LLM:
         self.router = Router(model)
         self.plain: set[str] = set()  # 형식을 요청해도 지키지 않는 모델
         self.mask = Mask()
-        self.meter: Callable[[str, str, object, float], None] = lambda model, job, usage, seconds: None
+        self.meter: Callable[[str, str, object, float], float | None] = lambda model, job, usage, seconds: None
 
     @classmethod
     def from_env(cls) -> "LLM":
@@ -51,19 +64,22 @@ class LLM:
 
     def _create(self, messages: list[Message], job: str = "일하기", models: list[str] | None = None, **options):
         """모든 요청이 지나는 곳. 전화번호 같은 값은 가려서 보내고, 답을 받으면 되돌린다."""
-        models = models or self.router.chain(job)
+        models, hidden = models or self.router.chain(job), self.mask.hide_messages(messages)
         for model in models:
             begin = time.perf_counter()
             try:
-                response = self.client.chat.completions.create(model=model, messages=self.mask.hide_messages(messages), **options)
+                with step(f"chat {model}", gen_ai__operation__name="chat", gen_ai__provider__name="openai", gen_ai__request__model=model,
+                          agent__job=NAMES.get(job, job), gen_ai__input__messages=hidden) as span:
+                    response = self.client.chat.completions.create(model=model, messages=hidden, **options)
+                    describe(span, response)
+                    if getattr(response, "usage", None):
+                        note(span, gen_ai__usage__cost=self.meter(model, job, response.usage, time.perf_counter() - begin))
                 break
             except DOWN as error:  # 답을 받지 못했을 때만 다른 모델에 묻는다. 잘못된 요청은 어디에 보내도 틀린다.
                 if isinstance(error, NotFoundError):
                     self.router.missing.add(model)
                 if model == models[-1]:
                     raise
-        if getattr(response, "usage", None):
-            self.meter(model, job, response.usage, time.perf_counter() - begin)
         for choice in getattr(response, "choices", None) or []:
             choice.message.content = self.mask.show(choice.message.content or "") or None
             for call in choice.message.tool_calls or []:
