@@ -1,0 +1,44 @@
+# 실행: docker compose up -d --build
+# 대화: docker compose run --rm chat
+x-agent: &agent
+  image: personal-agent:${AGENT_VERSION:-latest}
+  build: .
+  env_file: .env
+  volumes: ["./data:/app/data", "./mcp.lock.json:/app/mcp.lock.json:ro"]
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_signal: SIGINT  # 파이썬은 이 신호를 받아야 하던 일을 정리하고 끝낸다. 기본값(SIGTERM)으로는 강제로 꺼질 때까지 버틴다.
+  mem_limit: 1g
+  pids_limit: 256
+  logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+services:
+  worker:
+    <<: *agent
+    command: python -m agent.worker
+    restart: unless-stopped
+    stop_grace_period: 90s
+    healthcheck: {test: [CMD, python, -m, agent.pulse, 작업자], interval: 30s, timeout: 10s, start_period: 60s}
+
+  caretaker:
+    <<: *agent
+    command: python -m agent.caretaker
+    restart: unless-stopped
+    mem_limit: 256m
+
+  chat:
+    <<: *agent
+    command: python -m agent.chat
+    profiles: [chat]
+    stdin_open: true
+    tty: true
+
+  review:  # 외부 도구를 검토할 때만 검토 기록에 쓸 수 있다.
+    <<: *agent
+    command: python -m agent.mcp_client
+    profiles: [chat]
+    stdin_open: true
+    tty: true
+    volumes: ["./data:/app/data", "./mcp.lock.json:/app/mcp.lock.json"]

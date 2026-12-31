@@ -1,0 +1,13 @@
+{
+  "files": {
+    "command": "python",
+    "args": ["servers/files_server.py"],
+    "auto": ["list_files", "read_file"]
+  },
+  "time": {
+    "command": "python",
+    "args": ["-m", "mcp_server_time", "--local-timezone", "Asia/Seoul"],
+    "auto": ["convert_time"],
+    "trusted": true
+  }
+}

@@ -23,6 +23,8 @@ from agent.inbox import background
 from agent.messenger import Replies, listen
 from agent.plans import Plan, Step
 from agent.prompt import system_message
+from agent.pulse import LATE, age, quit_if_stuck
+from agent.pulse import beat as pulse
 from agent.reactions import react
 from agent.recovery import Leases, recover, wait_time
 from agent.tasks import TaskArgs
@@ -116,6 +118,9 @@ def watch_clock(desk: Desk, stop: threading.Event, leases: Leases) -> None:
         try:
             leases.renew()
             recover(desk.store, desk.inbox)
+            if age("작업자") > 15:  # 읽히기만 하고 쓰지 못할 때도 있어, 실제로 써 보고 살아 있다고 알린다.
+                desk.store.write("INSERT INTO told VALUES ('맥박', ?) ON CONFLICT (key) DO UPDATE SET at = excluded.at", moment.isoformat())
+                pulse("작업자")
             desk.scheduler.run_due(moment, lambda row: start(desk, row))
             react(desk, moment, leases)
             desk.inbox.release(desk.toolbox)
@@ -154,9 +159,13 @@ def main() -> None:
     clock = threading.Thread(target=watch_clock, args=[desk, stop, leases])
     clock.start()
     threading.Thread(target=listen, args=[desk, stop], daemon=True).start()
+    pulse("작업자"), pulse("일손")
+    for name, late in (("작업자", LATE), ("일손", 6 * LATE)):  # 맡은 일 하나는 오래 걸릴 수 있다.
+        threading.Thread(target=quit_if_stuck, args=[name, stop], kwargs={"late": late}, daemon=True).start()
     looked = None
     try:
         while True:
+            pulse("일손")
             if task := take(desk, leases):
                 print(f"{task['id']}번을 시작합니다: {task['title']}", flush=True)
                 work_safely(desk, task, leases)

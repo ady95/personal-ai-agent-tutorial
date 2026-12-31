@@ -110,8 +110,14 @@ def seal(before: str, row: dict) -> str:
     return hashlib.sha256((before + json.dumps([row[name] for name in FIELDS], ensure_ascii=False)).encode()).hexdigest()
 
 
+def mark(date: str, text: str) -> str:
+    """잊은 것의 지문. 내용은 남기지 않으면서, 백업에서 되살아난 같은 것을 알아본다."""
+    return hashlib.sha256(f"{date} {text}".encode()).hexdigest()[:32]
+
+
 class Store:
     def __init__(self, path: str | Path = ROOT / "agent.db"):
+        self.path = Path(path)
         self.lock = threading.RLock()  # 여러 스레드가 연결 하나를 함께 쓴다.
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -157,6 +163,12 @@ class Store:
     def delete(self, table: str, row_id: int) -> None:
         with self.lock, self.db:
             self.db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
+
+    def forget(self, date: str, text: str) -> None:
+        """잊었다는 것을 저장소 밖에 적는다. 저장소를 되돌려도 이 기록은 남는다."""
+        if str(self.path) != ":memory:":
+            with (self.path.parent / "forgotten.txt").open("a", encoding="utf-8") as file:
+                file.write(mark(date, text) + "\n")
 
     def update_event(self, event_id: int, date: str, start: str, end: str) -> None:
         with self.lock, self.db:

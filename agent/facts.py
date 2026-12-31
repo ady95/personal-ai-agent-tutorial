@@ -110,10 +110,12 @@ class Facts:
 
     def erase(self, fact_id: int) -> None:
         """사실과 그 근거가 된 말을 함께 지운다. 원본이 남으면 검색으로 되살아난다."""
-        for row in self.store.rows("SELECT source, facts.text, memories.text AS said FROM facts LEFT JOIN memories ON memories.id = source WHERE facts.id = ?", fact_id):
+        for row in self.store.rows("SELECT source, facts.date, facts.text, memories.date AS day, memories.text AS said FROM facts LEFT JOIN memories ON memories.id = source WHERE facts.id = ?", fact_id):
             self.store.delete("memories", row["source"])
-            for text in filter(None, (row["text"], row["said"])):  # 추적에도 그 말이 남아 있다.
-                self.store.write("DELETE FROM spans WHERE instr(data, ?)", text)
+            for date, text in ((row["date"], row["text"]), (row["day"], row["said"])):
+                if text:
+                    self.store.write("DELETE FROM spans WHERE instr(data, ?)", text)  # 추적에도 그 말이 남아 있다.
+                    self.store.forget(date, text)
         for link in self.store.rows("SELECT id FROM links WHERE fact = ?", fact_id):
             self.store.delete("links", link["id"])
         self.store.delete("facts", fact_id)

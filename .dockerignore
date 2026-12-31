@@ -1,0 +1,12 @@
+*
+!agent
+!servers
+!skills
+!data/sample
+!pyproject.toml
+!uv.lock
+!policy.json
+!models.json
+!prices.json
+!mcp.compose.json
+**/__pycache__

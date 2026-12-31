@@ -4,7 +4,7 @@
 
 <img src="cover/book-cover.png" alt="개인비서 에이전트 개발 따라하기 표지" width="240">
 
-> 책을 집필하면서 절 단위로 코드를 추가합니다. 지금은 11-3까지 들어 있습니다.
+> 책을 집필하면서 절 단위로 코드를 추가합니다. 지금은 11-4까지 들어 있습니다.
 
 ## 준비
 
@@ -29,6 +29,14 @@ uv run python scripts/check_env.py
 uv run python -m agent.mcp_client   # 처음 한 번: 외부 도구 검토
 uv run python -m agent.chat
 uv run python -m agent.worker       # 다른 터미널에서: 큰 일을 맡는 작업자 (06-1부터)
+```
+
+늘 켜 두려면 Docker로 실행합니다(11-4).
+
+```bash
+docker compose run --rm review      # 처음 한 번: 외부 도구 검토
+docker compose up -d --build        # 작업자와 관리인
+docker compose run --rm chat        # 대화
 ```
 
 | 폴더 | 내용 |
