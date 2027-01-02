@@ -35,7 +35,7 @@ def official(root: Path, out: Path) -> None:
 
 def main() -> None:
     for name, copy in (("agent.db만 복사", only_db), ("세 파일을 복사", all_files), ("백업 기능", official)):
-        whole, lost = 0, []
+        whole, refused, lost = 0, 0, []
         for _ in range(ROUNDS):
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as room:
                 root, out, stop = Path(room) / "data", Path(room) / "out", threading.Event()
@@ -53,8 +53,13 @@ def main() -> None:
                 job.start()
                 time.sleep(0.5)
                 before = store.rows("SELECT COUNT(*) AS n FROM notices")[0]["n"]
-                copy(root, out)
-                stop.set(), job.join(), store.db.close()
+                try:
+                    copy(root, out)
+                except PermissionError:  # Windows는 SQLite가 잠근 파일을 복사하지 못하게 막는다.
+                    refused += 1
+                    continue
+                finally:  # 복사에 실패해도 쓰는 일을 멈춰야 프로그램이 끝난다.
+                    stop.set(), job.join(), store.db.close()
                 if check(out / "agent.db") != "ok":
                     continue
                 db = sqlite3.connect(out / "agent.db")
@@ -65,6 +70,10 @@ def main() -> None:
                 db.close()
                 whole += 1
                 lost.append(max(0, before - kept) / before)
+        if refused:
+            print(f"{name}: {ROUNDS}번 가운데 {refused}번은 파일이 잠겨 있어 복사하지 못함")
+        if refused == ROUNDS:
+            continue
         print(f"{name}: 온전함 {whole}/{ROUNDS}, 복사하기 전에 쓴 것 가운데 빠진 비율 평균 {sum(lost) / max(len(lost), 1):.0%}, 가장 나쁠 때 {max(lost, default=0):.0%}")
 
 
